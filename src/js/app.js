@@ -430,7 +430,7 @@
         const mine = hands === 'B' || n.hand === hands;
         const durS = n.dur * secPerQ();
         if ((!mine && opts.accomp) || (mine && opts.guide)) { Synth.note(n.midi, durS, mine ? 0.45 : 0.6); }
-        if (!mine) { autoKey(n.midi, Math.max(120, durS * 1000 * 0.9)); markEvent(n.ev, 'hit'); pulseFinger(n); }
+        if (!mine) { autoKey(n.midi, Math.max(120, durS * 1000)); markEvent(n.ev, 'hit'); pulseFinger(n); }
         else if (opts.guide) pulseFinger(n);
       }
       // missed notes: steps whose window passed
@@ -453,7 +453,7 @@
     for (const n of song.notes) {
       if (Math.abs(n.time - s.time) > 1e-4 || n.hand === hands) continue;
       if (opts.accomp) Synth.note(n.midi, n.dur * 60 / song.bpm, 0.55);
-      autoKey(n.midi, 400); markEvent(n.ev, 'hit'); pulseFinger(n);
+      autoKey(n.midi, n.dur * 60000 / song.bpm); markEvent(n.ev, 'hit'); pulseFinger(n);
     }
   }
   function autoBetween(t0, t1) {
@@ -462,7 +462,7 @@
     for (const n of song.notes) {
       if (n.hand === hands || n.time <= t0 + 1e-4 || n.time >= t1 - 1e-4) continue;
       const delay = (n.time - t0) * 60 / song.bpm;
-      setTimeout(() => { if (opts.accomp) Synth.note(n.midi, n.dur * 60 / song.bpm, 0.55); autoKey(n.midi, 300); markEvent(n.ev, 'hit'); }, delay * 1000);
+      setTimeout(() => { if (opts.accomp) Synth.note(n.midi, n.dur * 60 / song.bpm, 0.55); autoKey(n.midi, n.dur * 60000 / song.bpm); markEvent(n.ev, 'hit'); pulseFinger(n); }, delay * 1000);
     }
   }
 
@@ -478,7 +478,7 @@
   // ---------------- Input handling ----------------
   Input.on((type, m, vel, src) => {
     const el = keyEls.get(m);
-    if (type === 'off') { held.delete(m); if (el) el.classList.remove('pressed'); const v = voices.get(m); if (v) { v.stop(); voices.delete(m); } return; }
+    if (type === 'off') { held.delete(m); if (el) el.classList.remove('pressed', 'miss'); const v = voices.get(m); if (v) { v.stop(); voices.delete(m); } return; }
     held.add(m);
     if (el) el.classList.add('pressed');
     if (src === 'local' || opts.echo) { // on-screen / computer keys always sound; a real piano sounds by itself
@@ -506,7 +506,7 @@
       flashKey(m, 'hit'); // repeated press of a satisfied note
     } else {
       stats.wrong++;
-      flashKey(m, 'miss', 500);
+      flashKey(m, 'miss', 60000);
       s.notes.forEach(n => { if (!satisfied.has(n.i) && n.ev._state !== 'hit') markEvent(n.ev, 'miss'); });
     }
   }
@@ -530,7 +530,7 @@
       }
     }
     if (best) { pulseFinger(best); best._hit = true; stats.hit++; markEvent(best.ev, 'hit'); flashKey(m, 'hit'); }
-    else { stats.wrong++; flashKey(m, 'miss', 500); }
+    else { stats.wrong++; flashKey(m, 'miss', 60000); }
   }
 
   // ---------------- Controls ----------------

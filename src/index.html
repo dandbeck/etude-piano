@@ -11,7 +11,7 @@
 :root{
   --bg:#f6f4ef; --panel:#ffffff; --ink:#1d1f24; --muted:#6b6f78; --line:#dcd8cf;
   --accent:#3b6fd8; --rh:#e0832f; --lh:#3b8ed8; --ok:#2f9e5b; --bad:#d64545;
-  --wkey:#fffdf8; --bkey:#22242a; --shadow:0 1px 3px rgba(0,0,0,.12);
+  --wkey:#fffdf8; --bkey:#22242a; --on:#f39a3d; --on-dark:#d9771c; --shadow:0 1px 3px rgba(0,0,0,.12);
   --score-bg:#fffdf8; --score-ink:#1d1f24;
 }
 @media (prefers-color-scheme: dark){
@@ -89,12 +89,10 @@ button,select{font:inherit;color:inherit}
 .key.w{background:var(--wkey);border:1px solid #b9b5ab;height:100%;z-index:1}
 .key.b{background:var(--bkey);height:62%;z-index:2;border:1px solid #000}
 .key .lab{position:absolute;bottom:3px;left:0;right:0;text-align:center;font-size:9px;color:#8b877e;pointer-events:none}
-.key.hit{background:var(--ok)!important}
+/* a key is orange for exactly as long as its note sounds (held by you, or played by the app); red while a wrong key is down */
+.key.pressed,.key.auto{background:var(--on)!important}
+.key.b.pressed,.key.b.auto{background:var(--on-dark)!important}
 .key.miss{background:var(--bad)!important}
-.key.pressed.w{background:#cfd8ea}
-.key.pressed.b{background:#4a5675}
-.key.auto.w{background:#e9e1f6}
-.key.auto.b{background:#5c4a78}
 .mark{position:absolute;z-index:4;width:22px;height:22px;border-radius:50%;color:#fff;font-weight:700;font-size:13px;display:grid;place-items:center;transform:translateX(-50%);pointer-events:none;box-shadow:0 1px 2px rgba(0,0,0,.35)}
 .mark.R{background:var(--rh)} .mark.L{background:var(--lh)}
 .mark.soon{opacity:.45;transform:translateX(-50%) scale(.8)}
