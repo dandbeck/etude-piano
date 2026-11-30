@@ -6,7 +6,7 @@ const Input = (() => {
   const BLE_SERVICE = '03b80e5a-ede8-4b33-a751-6ce34ec4c700';
   const BLE_CHAR = '7772e5db-3868-4112-a1a9-f2669d106bf3';
 
-  function emit(type, note, vel) { for (const l of listeners) l(type, note, vel); }
+  function emit(type, note, vel, src = 'midi') { for (const l of listeners) l(type, note, vel, src); }
   function handleMsg(status, d1, d2) {
     const t = status & 0xf0;
     if (t === 0x90 && d2 > 0) emit('on', d1, d2 / 127);
@@ -91,12 +91,12 @@ const Input = (() => {
     const idx = KEYMAP.indexOf(k);
     if (idx < 0 || e.repeat || e.ctrlKey || e.metaKey) return;
     const m = kbOctave + idx; down.add(k + ':' + m);
-    emit('on', m, 0.7);
+    emit('on', m, 0.7, 'local');
   });
   window.addEventListener('keyup', e => {
     const k = e.key.toLowerCase(); const idx = KEYMAP.indexOf(k);
     if (idx < 0) return;
-    for (const s of [...down]) if (s.startsWith(k + ':')) { down.delete(s); emit('off', +s.split(':')[1], 0); }
+    for (const s of [...down]) if (s.startsWith(k + ':')) { down.delete(s); emit('off', +s.split(':')[1], 0, 'local'); }
   });
 
   // Re-attach previously granted Web MIDI quietly on load.

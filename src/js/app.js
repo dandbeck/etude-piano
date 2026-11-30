@@ -183,11 +183,11 @@
     // touch / mouse
     const active = new Map();
     const keyAt = (x, y) => { const el = document.elementFromPoint(x, y); return el && el.dataset && el.dataset.m ? +el.dataset.m : null; };
-    kb.onpointerdown = e => { Synth.ensure(); const m = keyAt(e.clientX, e.clientY); if (m == null) return; kb.setPointerCapture(e.pointerId); active.set(e.pointerId, m); Input.emit('on', m, 0.7); };
+    kb.onpointerdown = e => { Synth.ensure(); const m = keyAt(e.clientX, e.clientY); if (m == null) return; kb.setPointerCapture(e.pointerId); active.set(e.pointerId, m); Input.emit('on', m, 0.7, 'local'); };
     kb.onpointermove = e => {
       if (!active.has(e.pointerId)) return;
       const m = keyAt(e.clientX, e.clientY); const prev = active.get(e.pointerId);
-      if (m != null && m !== prev) { Input.emit('off', prev, 0); Input.emit('on', m, 0.7); active.set(e.pointerId, m); }
+      if (m != null && m !== prev) { Input.emit('off', prev, 0); Input.emit('on', m, 0.7, 'local'); active.set(e.pointerId, m); }
     };
     const up = e => { if (!active.has(e.pointerId)) return; Input.emit('off', active.get(e.pointerId), 0); active.delete(e.pointerId); };
     kb.onpointerup = up; kb.onpointercancel = up;
@@ -436,12 +436,12 @@
   }
 
   // ---------------- Input handling ----------------
-  Input.on((type, m, vel) => {
+  Input.on((type, m, vel, src) => {
     const el = keyEls.get(m);
     if (type === 'off') { held.delete(m); if (el) el.classList.remove('pressed'); return; }
     held.add(m);
     if (el) el.classList.add('pressed');
-    if (opts.echo) Synth.note(m, 0.8, Math.max(0.3, vel));
+    if (src === 'local' || opts.echo) Synth.note(m, 0.8, Math.max(0.3, vel)); // on-screen / computer keys always sound; a real piano sounds by itself
     if (!song || $('player').classList.contains('hidden')) return;
     if (mode === 'wait') onWaitPress(m);
     else onTempoPress(m);
