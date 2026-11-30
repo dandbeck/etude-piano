@@ -140,8 +140,8 @@
     buildKeyboard();
     const wrap = $('scoreWrap');
     const h = wrap.clientHeight || 220;
-    const scale = Math.max(0.45, Math.min(1.15, (h - 4) / Score.heightFor(song)));
-    layout = Score.render($('score'), song, scale);
+    Score.heightFor(song);
+    layout = Score.render($('score'), song, h - 4); // fits the score to the available height
     $('score').style.width = layout.width + 'px';
     let cur = document.getElementById('cursor');
     if (!cur) { cur = document.createElement('div'); cur.id = 'cursor'; }
