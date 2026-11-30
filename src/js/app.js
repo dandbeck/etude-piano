@@ -199,9 +199,23 @@
     el.classList.remove('hit', 'miss'); void el.offsetWidth; el.classList.add(cls);
     clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove(cls), ms);
   }
-  function autoKey(m, ms) {
-    const el = keyEls.get(m); if (!el) return;
-    el.classList.add('auto'); clearTimeout(el._a); el._a = setTimeout(() => el.classList.remove('auto'), ms);
+  function autoKey() { /* key colour comes from paintSounding() */ }
+  // Orange = a note of the song is sounding at the cursor: lit from its start for exactly its length,
+  // so you can see how long to hold it. In wait mode the notes to play now are lit too.
+  let soundingKeys = new Set();
+  function paintSounding() {
+    const now = new Set();
+    if (song) {
+      for (const n of song.notes) {
+        if (n.time > pos + 1e-3) break;
+        if (pos < n.time + n.dur - 1e-3) now.add(n.midi);
+      }
+      if (mode === 'wait') { const s = stepsArr[stepIdx]; if (s) for (const n of s.notes) now.add(n.midi); }
+      if (mode !== 'wait' && pos < countInUntil) now.clear();
+    }
+    for (const m of soundingKeys) if (!now.has(m)) { const el = keyEls.get(m); if (el) el.classList.remove('auto'); }
+    for (const m of now) { const el = keyEls.get(m); if (el) el.classList.add('auto'); }
+    soundingKeys = now;
   }
 
   // ---------------- Hands ----------------
@@ -294,7 +308,9 @@
   }
   function pulseFinger(n) { if (hands3 && n && n.finger) hands3.pulse(n.hand, n.finger); }
 
+  // wait mode: the keys of the notes to play now stay orange until you play them
   function drawMarkers() {
+    paintSounding();
     const kb = $('keyboard');
     kb.querySelectorAll('.mark').forEach(m => m.remove());
     const anchors = { L: [], R: [] }, soonA = { L: [], R: [] };
@@ -430,7 +446,8 @@
         const mine = hands === 'B' || n.hand === hands;
         const durS = n.dur * secPerQ();
         if ((!mine && opts.accomp) || (mine && opts.guide)) { Synth.note(n.midi, durS, mine ? 0.45 : 0.6); }
-        if (!mine) { autoKey(n.midi, Math.max(120, durS * 1000)); markEvent(n.ev, 'hit'); pulseFinger(n); }
+        autoKey(n.midi, Math.max(120, durS * 1000)); // every note lights its key for as long as it lasts
+        if (!mine) { markEvent(n.ev, 'hit'); pulseFinger(n); }
         else if (opts.guide) pulseFinger(n);
       }
       // missed notes: steps whose window passed
@@ -478,7 +495,7 @@
   // ---------------- Input handling ----------------
   Input.on((type, m, vel, src) => {
     const el = keyEls.get(m);
-    if (type === 'off') { held.delete(m); if (el) el.classList.remove('pressed', 'miss'); const v = voices.get(m); if (v) { v.stop(); voices.delete(m); } return; }
+    if (type === 'off') { held.delete(m); if (el) el.classList.remove('pressed', 'miss', 'hit'); const v = voices.get(m); if (v) { v.stop(); voices.delete(m); } return; }
     held.add(m);
     if (el) el.classList.add('pressed');
     if (src === 'local' || opts.echo) { // on-screen / computer keys always sound; a real piano sounds by itself
@@ -499,11 +516,11 @@
     if (match.length) {
       match.forEach(n => { satisfied.add(n.i); markEvent(n.ev, 'hit'); pulseFinger(n); });
       stats.hit++;
-      flashKey(m, 'hit');
+      flashKey(m, 'hit', 60000);
       if (s.notes.every(n => satisfied.has(n.i))) advanceWait();
       else drawMarkers();
     } else if (s.notes.some(n => n.midi === m)) {
-      flashKey(m, 'hit'); // repeated press of a satisfied note
+      flashKey(m, 'hit', 60000); // repeated press of a satisfied note
     } else {
       stats.wrong++;
       flashKey(m, 'miss', 60000);
@@ -529,7 +546,7 @@
         const d = Math.abs(n.time - pos); if (d <= win && d < bd) { bd = d; best = n; }
       }
     }
-    if (best) { pulseFinger(best); best._hit = true; stats.hit++; markEvent(best.ev, 'hit'); flashKey(m, 'hit'); }
+    if (best) { pulseFinger(best); best._hit = true; stats.hit++; markEvent(best.ev, 'hit'); flashKey(m, 'hit', 60000); }
     else { stats.wrong++; flashKey(m, 'miss', 60000); }
   }
 

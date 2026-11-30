@@ -89,10 +89,13 @@ button,select{font:inherit;color:inherit}
 .key.w{background:var(--wkey);border:1px solid #b9b5ab;height:100%;z-index:1}
 .key.b{background:var(--bkey);height:62%;z-index:2;border:1px solid #000}
 .key .lab{position:absolute;bottom:3px;left:0;right:0;text-align:center;font-size:9px;color:#8b877e;pointer-events:none}
-/* a key is orange for exactly as long as its note sounds (held by you, or played by the app); red while a wrong key is down */
-.key.pressed,.key.auto{background:var(--on)!important}
-.key.b.pressed,.key.b.auto{background:var(--on-dark)!important}
-.key.miss{background:var(--bad)!important}
+/* orange: the song's note sounds now, for exactly its length. Your own press: green if right, red if wrong, while held */
+.key.auto{background:var(--on)!important}
+.key.b.auto{background:var(--on-dark)!important}
+.key.pressed{background:#9fb3d9!important}
+.key.b.pressed{background:#4a5675!important}
+.key.pressed.hit{background:var(--ok)!important}
+.key.pressed.miss{background:var(--bad)!important}
 .mark{position:absolute;z-index:4;width:22px;height:22px;border-radius:50%;color:#fff;font-weight:700;font-size:13px;display:grid;place-items:center;transform:translateX(-50%);pointer-events:none;box-shadow:0 1px 2px rgba(0,0,0,.35)}
 .mark.R{background:var(--rh)} .mark.L{background:var(--lh)}
 .mark.soon{opacity:.45;transform:translateX(-50%) scale(.8)}
