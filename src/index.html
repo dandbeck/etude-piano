@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14161c">
+<meta name="description" content="Piano practice with sheet music, MIDI input and finger hints.">
+<title>Etude Piano</title>
+<!--MANIFEST-->
+<style>
+:root{
+  --bg:#f6f4ef; --panel:#ffffff; --ink:#1d1f24; --muted:#6b6f78; --line:#dcd8cf;
+  --accent:#3b6fd8; --rh:#e0832f; --lh:#3b8ed8; --ok:#2f9e5b; --bad:#d64545;
+  --wkey:#fffdf8; --bkey:#22242a; --shadow:0 1px 3px rgba(0,0,0,.12);
+  --score-bg:#fffdf8; --score-ink:#1d1f24;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#14161c; --panel:#1d2028; --ink:#e9e7e2; --muted:#9aa0ab; --line:#2d313b;
+    --accent:#6d97ee; --wkey:#ecebe6; --bkey:#0c0d10; --shadow:0 1px 3px rgba(0,0,0,.5);
+    --score-bg:#f3f1ea; --score-ink:#1d1f24;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#14161c; --panel:#1d2028; --ink:#e9e7e2; --muted:#9aa0ab; --line:#2d313b;
+  --accent:#6d97ee; --wkey:#ecebe6; --bkey:#0c0d10; --shadow:0 1px 3px rgba(0,0,0,.5);
+  --score-bg:#f3f1ea; --score-ink:#1d1f24;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+button,select{font:inherit;color:inherit}
+.hidden{display:none!important}
+
+/* ---------- Library ---------- */
+#library{height:100%;overflow:auto;padding:16px max(16px,env(safe-area-inset-right)) 32px max(16px,env(safe-area-inset-left))}
+.lib-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;max-width:980px;margin:0 auto 12px}
+.brand{font-weight:700;font-size:20px;letter-spacing:-.01em;display:flex;align-items:center;gap:8px}
+.brand svg{width:26px;height:26px}
+.lib-head .grow{flex:1}
+.lib-list{max-width:980px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:10px}
+.card h3{margin:0;font-size:16px}
+.card .by{color:var(--muted);font-size:13px;margin-top:-6px}
+.card .row{display:flex;gap:8px;flex-wrap:wrap}
+.lvl{border:1px solid var(--line);background:transparent;border-radius:8px;padding:8px 12px;cursor:pointer;font-weight:600}
+.lvl:hover{border-color:var(--accent);color:var(--accent)}
+.lvl small{display:block;font-weight:400;color:var(--muted);font-size:11px}
+.card .del{margin-left:auto;background:none;border:0;color:var(--muted);cursor:pointer;font-size:12px}
+.note{max-width:980px;margin:16px auto 0;color:var(--muted);font-size:13px}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:7px 12px;cursor:pointer;box-shadow:var(--shadow);white-space:nowrap}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.conn{display:inline-flex;align-items:center;gap:6px}
+.dot{width:9px;height:9px;border-radius:50%;background:#999;display:inline-block}
+.dot.on{background:var(--ok)}
+
+/* ---------- Player ---------- */
+#player{height:100%;display:flex;flex-direction:column}
+.bar{display:flex;align-items:center;gap:6px;padding:6px max(8px,env(safe-area-inset-right)) 6px max(8px,env(safe-area-inset-left));background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.bar::-webkit-scrollbar{display:none}
+.bar .title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:28vw}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex:none}
+.seg button{border:0;background:transparent;padding:6px 10px;cursor:pointer;white-space:nowrap}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:var(--accent);color:#fff}
+.icon{border:1px solid var(--line);background:transparent;border-radius:8px;width:34px;height:32px;display:inline-grid;place-items:center;cursor:pointer;flex:none}
+.icon svg{width:18px;height:18px}
+.icon.play{background:var(--accent);border-color:var(--accent);color:#fff}
+.stat{font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap;font-size:13px}
+.stat b{color:var(--ink)}
+.spacer{flex:1}
+
+#scoreWrap{flex:1 1 0;min-height:0;position:relative;overflow-x:auto;overflow-y:hidden;background:var(--score-bg);-webkit-overflow-scrolling:touch}
+#score{position:relative;height:100%;display:flex;align-items:center}
+#score svg{display:block}
+#cursor{position:absolute;top:0;bottom:0;width:3px;background:rgba(59,111,216,.55);border-radius:2px;pointer-events:none;transform:translateX(-1px)}
+#msg{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:rgba(20,22,28,.85);color:#fff;padding:6px 12px;border-radius:999px;font-size:13px;pointer-events:none;transition:opacity .3s;z-index:3;white-space:nowrap}
+
+.lower{display:flex;align-items:stretch;background:var(--panel);border-top:1px solid var(--line);flex:none;height:clamp(96px,36vh,200px)}
+@media (orientation:portrait){.lower{height:clamp(110px,24vh,220px)}}
+.hand{flex:none;width:78px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px 2px}
+.hand svg{width:70px;height:auto}
+.hand .lbl{font-size:11px;color:var(--muted);margin-top:-2px}
+#kbWrap{flex:1;position:relative;min-width:0}
+#keyboard{position:relative;height:100%;min-height:96px;touch-action:none;user-select:none}
+.key{position:absolute;top:0;border-radius:0 0 5px 5px;transition:background .06s}
+.key.w{background:var(--wkey);border:1px solid #b9b5ab;height:100%;z-index:1}
+.key.b{background:var(--bkey);height:62%;z-index:2;border:1px solid #000}
+.key .lab{position:absolute;bottom:3px;left:0;right:0;text-align:center;font-size:9px;color:#8b877e;pointer-events:none}
+.key.hit{background:var(--ok)!important}
+.key.miss{background:var(--bad)!important}
+.key.pressed.w{background:#cfd8ea}
+.key.pressed.b{background:#4a5675}
+.key.auto.w{background:#e9e1f6}
+.key.auto.b{background:#5c4a78}
+.mark{position:absolute;z-index:4;width:22px;height:22px;border-radius:50%;color:#fff;font-weight:700;font-size:13px;display:grid;place-items:center;transform:translateX(-50%);pointer-events:none;box-shadow:0 1px 2px rgba(0,0,0,.35)}
+.mark.R{background:var(--rh)} .mark.L{background:var(--lh)}
+.mark.soon{opacity:.45;transform:translateX(-50%) scale(.8)}
+
+/* dialogs */
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center;z-index:20;padding:16px}
+.sheet .box{background:var(--panel);border-radius:14px;max-width:520px;width:100%;max-height:90vh;overflow:auto;padding:18px;box-shadow:0 10px 40px rgba(0,0,0,.35)}
+.sheet h2{margin:0 0 8px;font-size:18px}
+.sheet p{margin:6px 0;color:var(--muted)}
+.sheet label{display:flex;align-items:center;gap:8px;margin:10px 0}
+.sheet .actions{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
+.devlist{margin:8px 0;padding:0;list-style:none}
+.devlist li{padding:6px 0;border-bottom:1px solid var(--line)}
+.result{font-size:15px;color:var(--ink)!important}
+
+#rotate{display:none}
+@media (orientation:portrait) and (max-width:700px){
+  #player:not(.hidden) ~ #rotate{display:block;position:fixed;bottom:0;left:0;right:0;background:var(--accent);color:#fff;text-align:center;padding:6px;font-size:12px;z-index:9}
+}
+@media (max-height:430px){
+  .bar{padding-top:3px;padding-bottom:3px}
+  .hand{width:64px}.hand svg{width:58px}
+  .icon{width:30px;height:28px}
+  .seg button{padding:4px 8px}
+}
+</style>
+</head>
+<body>
+
+<section id="library">
+  <div class="lib-head">
+    <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="6" width="28" height="20" rx="4" fill="var(--accent)"/><g fill="#fff"><rect x="6" y="10" width="4" height="12" rx="1"/><rect x="12" y="10" width="4" height="12" rx="1"/><rect x="18" y="10" width="4" height="12" rx="1"/><rect x="24" y="10" width="2" height="12" rx="1"/></g><g fill="var(--accent)"><rect x="9" y="10" width="3" height="7"/><rect x="15" y="10" width="3" height="7"/><rect x="21" y="10" width="3" height="7"/></g></svg>Etude</div>
+    <div class="grow"></div>
+    <span class="conn"><span class="dot" id="libDot"></span><span id="libConn">No piano connected</span></span>
+    <button class="btn primary" id="libConnect">Connect piano</button>
+    <button class="btn" id="importBtn">Import MIDI / MusicXML</button>
+    <input type="file" id="importFile" accept=".mid,.midi,.xml,.musicxml,audio/midi" class="hidden">
+  </div>
+  <div class="lib-list" id="libList"></div>
+  <p class="note">Built-in songs are public-domain compositions. To practise anything else, import a MIDI or uncompressed MusicXML (.musicxml) file you own; it stays on this device, and you get an easy and an advanced version of it automatically.</p>
+</section>
+
+<section id="player" class="hidden">
+  <div class="bar">
+    <button class="icon" id="backBtn" title="Library" aria-label="Back to library"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <span class="title" id="songTitle"></span>
+    <div class="seg" id="modeSeg">
+      <button data-mode="wait" class="on">Wait</button>
+      <button data-mode="1">100%</button>
+      <button data-mode="0.5">50%</button>
+    </div>
+    <div class="seg" id="handSeg">
+      <button data-hands="L">L</button>
+      <button data-hands="B" class="on">Both</button>
+      <button data-hands="R">R</button>
+    </div>
+    <button class="icon play" id="playBtn" title="Play / pause (space)" aria-label="Play"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
+    <button class="icon" id="restartBtn" title="Back to start" aria-label="Restart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v5h5"/></svg></button>
+    <span class="stat" id="stat"></span>
+    <span class="spacer"></span>
+    <button class="icon" id="soundBtn" title="Sound options" aria-label="Sound options"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg></button>
+    <button class="icon" id="connBtn" title="Connect piano" aria-label="Connect piano"><span class="dot" id="barDot"></span></button>
+  </div>
+  <div id="scoreWrap"><div id="score"></div><div id="msg" style="opacity:0"></div></div>
+  <div class="lower" id="lower">
+    <div class="hand" id="handL"></div>
+    <div id="kbWrap"><div id="keyboard"></div></div>
+    <div class="hand" id="handR"></div>
+  </div>
+</section>
+<div id="rotate">Turn your phone sideways for the best view</div>
+
+<div class="sheet hidden" id="connectSheet"><div class="box">
+  <h2>Connect your piano</h2>
+  <p>Bluetooth MIDI adapters (like a WIDI Master on the piano's MIDI OUT): tap <b>Bluetooth MIDI</b> and pick it from the list.</p>
+  <p>USB cable or an adapter your phone already paired: tap <b>USB / paired MIDI</b>.</p>
+  <ul class="devlist" id="devList"></ul>
+  <p id="connErr" class="hidden" style="color:var(--bad)"></p>
+  <div class="actions">
+    <button class="btn" id="closeConnect">Close</button>
+    <button class="btn" id="webMidiBtn">USB / paired MIDI</button>
+    <button class="btn primary" id="bleBtn">Bluetooth MIDI</button>
+  </div>
+  <p style="font-size:12px">No piano handy? Tap the on-screen keys, or use your computer keyboard: A W S E D F T G Y H U J K for one octave, Z / X to shift octaves.</p>
+</div></div>
+
+<div class="sheet hidden" id="soundSheet"><div class="box">
+  <h2>Sound</h2>
+  <label><input type="checkbox" id="optAccomp" checked> Play the hand I'm not practising</label>
+  <label><input type="checkbox" id="optGuide"> Play my part too (guide)</label>
+  <label><input type="checkbox" id="optEcho"> Make sound when I press keys (turn on if your piano is silent)</label>
+  <label><input type="checkbox" id="optMetro"> Metronome click</label>
+  <label><input type="checkbox" id="optLabels" checked> Note names on keys</label>
+  <div class="actions"><button class="btn primary" id="closeSound">Done</button></div>
+</div></div>
+
+<div class="sheet hidden" id="doneSheet"><div class="box">
+  <h2>Nice work</h2>
+  <p class="result" id="doneText"></p>
+  <div class="actions"><button class="btn" id="doneLib">Library</button><button class="btn primary" id="doneAgain">Play again</button></div>
+</div></div>
+
+<!--SCRIPTS-->
+</body>
+</html>

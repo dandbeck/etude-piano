@@ -1,0 +1,25 @@
+"""Build dist/ : a single self-contained index.html (+ PWA manifest, service worker, icons)."""
+import json, os, glob, shutil
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC, DIST = os.path.join(ROOT, 'src'), os.path.join(ROOT, 'dist')
+VEXFLOW = 'https://cdn.jsdelivr.net/npm/vexflow@4.2.3/build/cjs/vexflow.js'
+os.makedirs(DIST, exist_ok=True)
+songs = [json.load(open(p)) for p in sorted(glob.glob(os.path.join(ROOT, 'songs', '*.json')))]
+order = {'easy': 0, 'advanced': 1}
+songs.sort(key=lambda s: (s['title'], order.get(s['level'], 2)))
+html = open(os.path.join(SRC, 'index.html')).read()
+js = ''.join(open(os.path.join(SRC, 'js', f)).read() + '\n' for f in ['audio.js', 'input.js', 'song.js', 'score.js'])
+app = open(os.path.join(SRC, 'js', 'app.js')).read()
+scripts = (f'<script src="{VEXFLOW}"></script>\n'
+           f'<script>window.SONGS={json.dumps(songs, separators=(",", ":"))};</script>\n'
+           f'<script>\n{js}\n{app}\n</script>')
+single = html.replace('<!--SCRIPTS-->', scripts)
+# artifact / standalone copy (no manifest)
+open(os.path.join(DIST, 'etude.html'), 'w').write(single.replace('<!--MANIFEST-->', ''))
+# PWA copy
+pwa = single.replace('<!--MANIFEST-->', '<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">')
+open(os.path.join(DIST, 'index.html'), 'w').write(pwa)
+for f in ['manifest.webmanifest', 'sw.js', 'icon-192.png', 'icon-512.png']:
+    p = os.path.join(SRC, f)
+    if os.path.exists(p): shutil.copy(p, DIST)
+print('built', len(songs), 'songs,', os.path.getsize(os.path.join(DIST, 'index.html')) // 1024, 'KB')

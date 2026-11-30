@@ -1,0 +1,1573 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14161c">
+<meta name="description" content="Piano practice with sheet music, MIDI input and finger hints.">
+<title>Etude Piano</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{
+  --bg:#f6f4ef; --panel:#ffffff; --ink:#1d1f24; --muted:#6b6f78; --line:#dcd8cf;
+  --accent:#3b6fd8; --rh:#e0832f; --lh:#3b8ed8; --ok:#2f9e5b; --bad:#d64545;
+  --wkey:#fffdf8; --bkey:#22242a; --shadow:0 1px 3px rgba(0,0,0,.12);
+  --score-bg:#fffdf8; --score-ink:#1d1f24;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#14161c; --panel:#1d2028; --ink:#e9e7e2; --muted:#9aa0ab; --line:#2d313b;
+    --accent:#6d97ee; --wkey:#ecebe6; --bkey:#0c0d10; --shadow:0 1px 3px rgba(0,0,0,.5);
+    --score-bg:#f3f1ea; --score-ink:#1d1f24;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#14161c; --panel:#1d2028; --ink:#e9e7e2; --muted:#9aa0ab; --line:#2d313b;
+  --accent:#6d97ee; --wkey:#ecebe6; --bkey:#0c0d10; --shadow:0 1px 3px rgba(0,0,0,.5);
+  --score-bg:#f3f1ea; --score-ink:#1d1f24;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+button,select{font:inherit;color:inherit}
+.hidden{display:none!important}
+
+/* ---------- Library ---------- */
+#library{height:100%;overflow:auto;padding:16px max(16px,env(safe-area-inset-right)) 32px max(16px,env(safe-area-inset-left))}
+.lib-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;max-width:980px;margin:0 auto 12px}
+.brand{font-weight:700;font-size:20px;letter-spacing:-.01em;display:flex;align-items:center;gap:8px}
+.brand svg{width:26px;height:26px}
+.lib-head .grow{flex:1}
+.lib-list{max-width:980px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:10px}
+.card h3{margin:0;font-size:16px}
+.card .by{color:var(--muted);font-size:13px;margin-top:-6px}
+.card .row{display:flex;gap:8px;flex-wrap:wrap}
+.lvl{border:1px solid var(--line);background:transparent;border-radius:8px;padding:8px 12px;cursor:pointer;font-weight:600}
+.lvl:hover{border-color:var(--accent);color:var(--accent)}
+.lvl small{display:block;font-weight:400;color:var(--muted);font-size:11px}
+.card .del{margin-left:auto;background:none;border:0;color:var(--muted);cursor:pointer;font-size:12px}
+.note{max-width:980px;margin:16px auto 0;color:var(--muted);font-size:13px}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:7px 12px;cursor:pointer;box-shadow:var(--shadow);white-space:nowrap}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.conn{display:inline-flex;align-items:center;gap:6px}
+.dot{width:9px;height:9px;border-radius:50%;background:#999;display:inline-block}
+.dot.on{background:var(--ok)}
+
+/* ---------- Player ---------- */
+#player{height:100%;display:flex;flex-direction:column}
+.bar{display:flex;align-items:center;gap:6px;padding:6px max(8px,env(safe-area-inset-right)) 6px max(8px,env(safe-area-inset-left));background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.bar::-webkit-scrollbar{display:none}
+.bar .title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:28vw}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex:none}
+.seg button{border:0;background:transparent;padding:6px 10px;cursor:pointer;white-space:nowrap}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:var(--accent);color:#fff}
+.icon{border:1px solid var(--line);background:transparent;border-radius:8px;width:34px;height:32px;display:inline-grid;place-items:center;cursor:pointer;flex:none}
+.icon svg{width:18px;height:18px}
+.icon.play{background:var(--accent);border-color:var(--accent);color:#fff}
+.stat{font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap;font-size:13px}
+.stat b{color:var(--ink)}
+.spacer{flex:1}
+
+#scoreWrap{flex:1 1 0;min-height:0;position:relative;overflow-x:auto;overflow-y:hidden;background:var(--score-bg);-webkit-overflow-scrolling:touch}
+#score{position:relative;height:100%;display:flex;align-items:center}
+#score svg{display:block}
+#cursor{position:absolute;top:0;bottom:0;width:3px;background:rgba(59,111,216,.55);border-radius:2px;pointer-events:none;transform:translateX(-1px)}
+#msg{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:rgba(20,22,28,.85);color:#fff;padding:6px 12px;border-radius:999px;font-size:13px;pointer-events:none;transition:opacity .3s;z-index:3;white-space:nowrap}
+
+.lower{display:flex;align-items:stretch;background:var(--panel);border-top:1px solid var(--line);flex:none;height:clamp(96px,36vh,200px)}
+@media (orientation:portrait){.lower{height:clamp(110px,24vh,220px)}}
+.hand{flex:none;width:78px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px 2px}
+.hand svg{width:70px;height:auto}
+.hand .lbl{font-size:11px;color:var(--muted);margin-top:-2px}
+#kbWrap{flex:1;position:relative;min-width:0}
+#keyboard{position:relative;height:100%;min-height:96px;touch-action:none;user-select:none}
+.key{position:absolute;top:0;border-radius:0 0 5px 5px;transition:background .06s}
+.key.w{background:var(--wkey);border:1px solid #b9b5ab;height:100%;z-index:1}
+.key.b{background:var(--bkey);height:62%;z-index:2;border:1px solid #000}
+.key .lab{position:absolute;bottom:3px;left:0;right:0;text-align:center;font-size:9px;color:#8b877e;pointer-events:none}
+.key.hit{background:var(--ok)!important}
+.key.miss{background:var(--bad)!important}
+.key.pressed.w{background:#cfd8ea}
+.key.pressed.b{background:#4a5675}
+.key.auto.w{background:#e9e1f6}
+.key.auto.b{background:#5c4a78}
+.mark{position:absolute;z-index:4;width:22px;height:22px;border-radius:50%;color:#fff;font-weight:700;font-size:13px;display:grid;place-items:center;transform:translateX(-50%);pointer-events:none;box-shadow:0 1px 2px rgba(0,0,0,.35)}
+.mark.R{background:var(--rh)} .mark.L{background:var(--lh)}
+.mark.soon{opacity:.45;transform:translateX(-50%) scale(.8)}
+
+/* dialogs */
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center;z-index:20;padding:16px}
+.sheet .box{background:var(--panel);border-radius:14px;max-width:520px;width:100%;max-height:90vh;overflow:auto;padding:18px;box-shadow:0 10px 40px rgba(0,0,0,.35)}
+.sheet h2{margin:0 0 8px;font-size:18px}
+.sheet p{margin:6px 0;color:var(--muted)}
+.sheet label{display:flex;align-items:center;gap:8px;margin:10px 0}
+.sheet .actions{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
+.devlist{margin:8px 0;padding:0;list-style:none}
+.devlist li{padding:6px 0;border-bottom:1px solid var(--line)}
+.result{font-size:15px;color:var(--ink)!important}
+
+#rotate{display:none}
+@media (orientation:portrait) and (max-width:700px){
+  #player:not(.hidden) ~ #rotate{display:block;position:fixed;bottom:0;left:0;right:0;background:var(--accent);color:#fff;text-align:center;padding:6px;font-size:12px;z-index:9}
+}
+@media (max-height:430px){
+  .bar{padding-top:3px;padding-bottom:3px}
+  .hand{width:64px}.hand svg{width:58px}
+  .icon{width:30px;height:28px}
+  .seg button{padding:4px 8px}
+}
+</style>
+</head>
+<body>
+
+<section id="library">
+  <div class="lib-head">
+    <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="6" width="28" height="20" rx="4" fill="var(--accent)"/><g fill="#fff"><rect x="6" y="10" width="4" height="12" rx="1"/><rect x="12" y="10" width="4" height="12" rx="1"/><rect x="18" y="10" width="4" height="12" rx="1"/><rect x="24" y="10" width="2" height="12" rx="1"/></g><g fill="var(--accent)"><rect x="9" y="10" width="3" height="7"/><rect x="15" y="10" width="3" height="7"/><rect x="21" y="10" width="3" height="7"/></g></svg>Etude</div>
+    <div class="grow"></div>
+    <span class="conn"><span class="dot" id="libDot"></span><span id="libConn">No piano connected</span></span>
+    <button class="btn primary" id="libConnect">Connect piano</button>
+    <button class="btn" id="importBtn">Import MIDI / MusicXML</button>
+    <input type="file" id="importFile" accept=".mid,.midi,.xml,.musicxml,audio/midi" class="hidden">
+  </div>
+  <div class="lib-list" id="libList"></div>
+  <p class="note">Built-in songs are public-domain compositions. To practise anything else, import a MIDI or uncompressed MusicXML (.musicxml) file you own; it stays on this device, and you get an easy and an advanced version of it automatically.</p>
+</section>
+
+<section id="player" class="hidden">
+  <div class="bar">
+    <button class="icon" id="backBtn" title="Library" aria-label="Back to library"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <span class="title" id="songTitle"></span>
+    <div class="seg" id="modeSeg">
+      <button data-mode="wait" class="on">Wait</button>
+      <button data-mode="1">100%</button>
+      <button data-mode="0.5">50%</button>
+    </div>
+    <div class="seg" id="handSeg">
+      <button data-hands="L">L</button>
+      <button data-hands="B" class="on">Both</button>
+      <button data-hands="R">R</button>
+    </div>
+    <button class="icon play" id="playBtn" title="Play / pause (space)" aria-label="Play"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
+    <button class="icon" id="restartBtn" title="Back to start" aria-label="Restart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v5h5"/></svg></button>
+    <span class="stat" id="stat"></span>
+    <span class="spacer"></span>
+    <button class="icon" id="soundBtn" title="Sound options" aria-label="Sound options"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg></button>
+    <button class="icon" id="connBtn" title="Connect piano" aria-label="Connect piano"><span class="dot" id="barDot"></span></button>
+  </div>
+  <div id="scoreWrap"><div id="score"></div><div id="msg" style="opacity:0"></div></div>
+  <div class="lower" id="lower">
+    <div class="hand" id="handL"></div>
+    <div id="kbWrap"><div id="keyboard"></div></div>
+    <div class="hand" id="handR"></div>
+  </div>
+</section>
+<div id="rotate">Turn your phone sideways for the best view</div>
+
+<div class="sheet hidden" id="connectSheet"><div class="box">
+  <h2>Connect your piano</h2>
+  <p>Bluetooth MIDI adapters (like a WIDI Master on the piano's MIDI OUT): tap <b>Bluetooth MIDI</b> and pick it from the list.</p>
+  <p>USB cable or an adapter your phone already paired: tap <b>USB / paired MIDI</b>.</p>
+  <ul class="devlist" id="devList"></ul>
+  <p id="connErr" class="hidden" style="color:var(--bad)"></p>
+  <div class="actions">
+    <button class="btn" id="closeConnect">Close</button>
+    <button class="btn" id="webMidiBtn">USB / paired MIDI</button>
+    <button class="btn primary" id="bleBtn">Bluetooth MIDI</button>
+  </div>
+  <p style="font-size:12px">No piano handy? Tap the on-screen keys, or use your computer keyboard: A W S E D F T G Y H U J K for one octave, Z / X to shift octaves.</p>
+</div></div>
+
+<div class="sheet hidden" id="soundSheet"><div class="box">
+  <h2>Sound</h2>
+  <label><input type="checkbox" id="optAccomp" checked> Play the hand I'm not practising</label>
+  <label><input type="checkbox" id="optGuide"> Play my part too (guide)</label>
+  <label><input type="checkbox" id="optEcho"> Make sound when I press keys (turn on if your piano is silent)</label>
+  <label><input type="checkbox" id="optMetro"> Metronome click</label>
+  <label><input type="checkbox" id="optLabels" checked> Note names on keys</label>
+  <div class="actions"><button class="btn primary" id="closeSound">Done</button></div>
+</div></div>
+
+<div class="sheet hidden" id="doneSheet"><div class="box">
+  <h2>Nice work</h2>
+  <p class="result" id="doneText"></p>
+  <div class="actions"><button class="btn" id="doneLib">Library</button><button class="btn primary" id="doneAgain">Play again</button></div>
+</div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/vexflow@4.2.3/build/cjs/vexflow.js"></script>
+<script>window.SONGS=[{"id":"moonlight-easy","title":"Moonlight Sonata, 1st mvt","composer":"Ludwig van Beethoven","level":"easy","bpm":54.0,"time":[2,2],"key":"E","source":"Simplified from the Humdrum encoding by Craig Stuart Sapp","measures":[{"num":1,"start":0.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":37,"k":"c#/2"}]}]}],"len":4.0},{"num":2,"start":4.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":35,"k":"b/1"}]}]}],"len":4.0},{"num":3,"start":8.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":62,"k":"d/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":62,"k":"d/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":33,"k":"a/1"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":30,"k":"f#/1"}]}]}],"len":4.0},{"num":4,"start":12.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":60,"k":"b#/3"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":54,"k":"f#/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":60,"k":"b#/3"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":32,"k":"g#/1"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":32,"k":"g#/1"}]}]}],"len":4.0},{"num":5,"start":16.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","ql":2.0,"rest":true},{"t":2.0,"d":"q","ql":1.0,"rest":true},{"t":3.0,"d":"8","dots":1,"ql":0.75,"n":[{"m":68,"k":"g#/4"}]},{"t":3.75,"d":"16","ql":0.25,"n":[{"m":68,"k":"g#/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":37,"k":"c#/2"}]}]}],"len":4.0},{"num":6,"start":20.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","dots":1,"ql":3.0,"n":[{"m":68,"k":"g#/4"}]},{"t":3.0,"d":"8","dots":1,"ql":0.75,"n":[{"m":68,"k":"g#/4"}]},{"t":3.75,"d":"16","ql":0.25,"n":[{"m":68,"k":"g#/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":36,"k":"b#/1"}]}]}],"len":4.0},{"num":7,"start":24.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":68,"k":"g#/4"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":69,"k":"a/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":37,"k":"c#/2"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":30,"k":"f#/1"}]}]}],"len":4.0},{"num":8,"start":28.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":68,"k":"g#/4"}]},{"t":2.0,"d":"q","ql":1.0,"n":[{"m":66,"k":"f#/4"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":71,"k":"b/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":35,"k":"b/1"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":35,"k":"b/1"}]}]}],"len":4.0},{"num":9,"start":32.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"q","ql":1.0,"n":[{"m":64,"k":"e/4"}]},{"t":1.0,"d":"q","ql":1.0,"rest":true},{"t":2.0,"d":"h","ql":2.0,"rest":true}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":40,"k":"e/2"}]}]}],"len":4.0},{"num":10,"start":36.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","ql":2.0,"rest":true},{"t":2.0,"d":"q","ql":1.0,"rest":true},{"t":3.0,"d":"8","dots":1,"ql":0.75,"n":[{"m":67,"k":"g/4"}]},{"t":3.75,"d":"16","ql":0.25,"n":[{"m":67,"k":"g/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":40,"k":"e/2"}]}]}],"len":4.0},{"num":11,"start":40.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","dots":1,"ql":3.0,"n":[{"m":67,"k":"g/4"}]},{"t":3.0,"d":"8","dots":1,"ql":0.75,"n":[{"m":67,"k":"g/4"}]},{"t":3.75,"d":"16","ql":0.25,"n":[{"m":67,"k":"g/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":38,"k":"d/2"}]}]}],"len":4.0},{"num":12,"start":44.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","dots":1,"ql":3.0,"n":[{"m":67,"k":"g/4"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":66,"k":"f#/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"q","ql":1.0,"n":[{"m":36,"k":"c/2"}]},{"t":1.0,"d":"q","ql":1.0,"n":[{"m":35,"k":"b/1"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":34,"k":"a#/1"}]}]}],"len":4.0},{"num":13,"start":48.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":66,"k":"f#/4"}]},{"t":2.0,"d":"q","ql":1.0,"n":[{"m":67,"k":"g/4"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":64,"k":"e/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":35,"k":"b/1"}]},{"t":2.0,"d":"q","ql":1.0,"n":[{"m":40,"k":"e/2"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":43,"k":"g/2"}]}]}],"len":4.0},{"num":14,"start":52.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":66,"k":"f#/4"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":66,"k":"f#/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":42,"k":"f#/2"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":30,"k":"f#/1"}]}]}],"len":4.0},{"num":15,"start":56.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"q","ql":1.0,"n":[{"m":59,"k":"b/3"}]},{"t":1.0,"d":"q","ql":1.0,"rest":true},{"t":2.0,"d":"q","ql":1.0,"rest":true},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":71,"k":"b/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":35,"k":"b/1"}]}]}],"len":4.0}]},{"id":"moonlight-advanced","title":"Moonlight Sonata, 1st mvt","composer":"Ludwig van Beethoven","level":"advanced","bpm":54.0,"time":[2,2],"key":"E","source":"Humdrum encoding by Craig Stuart Sapp (Durand 1915 ed.), github.com/craigsapp/beethoven-piano-sonatas","measures":[{"num":1,"start":0.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":37,"k":"c#/2"},{"m":49,"k":"c#/3"}]}]}],"len":4.0},{"num":2,"start":4.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":35,"k":"b/1"},{"m":47,"k":"b/2"}]}]}],"len":4.0},{"num":3,"start":8.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":62,"k":"d/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":62,"k":"d/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":33,"k":"a/1"},{"m":45,"k":"a/2"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":30,"k":"f#/1"},{"m":42,"k":"f#/2"}]}]}],"len":4.0},{"num":4,"start":12.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":60,"k":"b#/3"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":54,"k":"f#/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":60,"k":"b#/3"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":32,"k":"g#/1"},{"m":44,"k":"g#/2"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":32,"k":"g#/1"},{"m":44,"k":"g#/2"}]}]}],"len":4.0},{"num":5,"start":16.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","ql":2.0,"rest":true},{"t":2.0,"d":"q","ql":1.0,"rest":true},{"t":3.0,"d":"8","dots":1,"ql":0.75,"n":[{"m":68,"k":"g#/4"}]},{"t":3.75,"d":"16","ql":0.25,"n":[{"m":68,"k":"g#/4"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":52,"k":"e/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":37,"k":"c#/2"},{"m":44,"k":"g#/2"},{"m":49,"k":"c#/3"}]}]}],"len":4.0},{"num":6,"start":20.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","dots":1,"ql":3.0,"n":[{"m":68,"k":"g#/4"}]},{"t":3.0,"d":"8","dots":1,"ql":0.75,"n":[{"m":68,"k":"g#/4"}]},{"t":3.75,"d":"16","ql":0.25,"n":[{"m":68,"k":"g#/4"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":36,"k":"b#/1"},{"m":44,"k":"g#/2"},{"m":48,"k":"b#/2"}]}]}],"len":4.0},{"num":7,"start":24.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":68,"k":"g#/4"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":69,"k":"a/4"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":37,"k":"c#/2"},{"m":49,"k":"c#/3"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":30,"k":"f#/1"},{"m":42,"k":"f#/2"}]}]}],"len":4.0},{"num":8,"start":28.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":68,"k":"g#/4"}]},{"t":2.0,"d":"q","ql":1.0,"n":[{"m":66,"k":"f#/4"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":71,"k":"b/4"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":35,"k":"b/1"},{"m":47,"k":"b/2"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":35,"k":"b/1"},{"m":47,"k":"b/2"}]}]}],"len":4.0},{"num":9,"start":32.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"q","ql":1.0,"n":[{"m":64,"k":"e/4"}]},{"t":1.0,"d":"q","ql":1.0,"rest":true},{"t":2.0,"d":"h","ql":2.0,"rest":true}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":40,"k":"e/2"},{"m":52,"k":"e/3"}]}]}],"len":4.0},{"num":10,"start":36.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","ql":2.0,"rest":true},{"t":2.0,"d":"q","ql":1.0,"rest":true},{"t":3.0,"d":"8","dots":1,"ql":0.75,"n":[{"m":67,"k":"g/4"}]},{"t":3.75,"d":"16","ql":0.25,"n":[{"m":67,"k":"g/4"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":55,"k":"g/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":55,"k":"g/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":55,"k":"g/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":55,"k":"g/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":40,"k":"e/2"},{"m":52,"k":"e/3"}]}]}],"len":4.0},{"num":11,"start":40.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","dots":1,"ql":3.0,"n":[{"m":67,"k":"g/4"}]},{"t":3.0,"d":"8","dots":1,"ql":0.75,"n":[{"m":67,"k":"g/4"}]},{"t":3.75,"d":"16","ql":0.25,"n":[{"m":67,"k":"g/4"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":55,"k":"g/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":65,"k":"f/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":55,"k":"g/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":65,"k":"f/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":55,"k":"g/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":65,"k":"f/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":55,"k":"g/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":65,"k":"f/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":38,"k":"d/2"},{"m":50,"k":"d/3"}]}]}],"len":4.0},{"num":12,"start":44.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","dots":1,"ql":3.0,"n":[{"m":67,"k":"g/4"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":66,"k":"f#/4"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":55,"k":"g/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":60,"k":"c/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":55,"k":"g/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":60,"k":"c/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":55,"k":"g/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":54,"k":"f#/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"q","ql":1.0,"n":[{"m":36,"k":"c/2"},{"m":48,"k":"c/3"}]},{"t":1.0,"d":"q","ql":1.0,"n":[{"m":35,"k":"b/1"},{"m":47,"k":"b/2"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":34,"k":"a#/1"},{"m":46,"k":"a#/2"}]}]}],"len":4.0},{"num":13,"start":48.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":66,"k":"f#/4"}]},{"t":2.0,"d":"q","ql":1.0,"n":[{"m":67,"k":"g/4"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":64,"k":"e/4"}]}]}],"L":[{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":54,"k":"f#/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":62,"k":"d/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":54,"k":"f#/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":62,"k":"d/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":55,"k":"g/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":52,"k":"e/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]}]},{"hand":"L","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":35,"k":"b/1"},{"m":47,"k":"b/2"}]},{"t":2.0,"d":"q","ql":1.0,"n":[{"m":40,"k":"e/2"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":43,"k":"g/2"}]}]}],"len":4.0},{"num":14,"start":52.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":66,"k":"f#/4"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":66,"k":"f#/4"}]}]}],"L":[{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":54,"k":"f#/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":62,"k":"d/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":54,"k":"f#/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":62,"k":"d/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":54,"k":"f#/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":58,"k":"a#/3"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":54,"k":"f#/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":58,"k":"a#/3"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]}]},{"hand":"L","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":42,"k":"f#/2"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":30,"k":"f#/1"},{"m":42,"k":"f#/2"}]}]}],"len":4.0},{"num":15,"start":56.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"q","ql":1.0,"n":[{"m":59,"k":"b/3"}]},{"t":1.0,"d":"q","ql":1.0,"rest":true},{"t":2.0,"d":"q","ql":1.0,"rest":true},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":71,"k":"b/4"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":62,"k":"d/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":62,"k":"d/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":35,"k":"b/1"},{"m":47,"k":"b/2"}]}]}],"len":4.0},{"num":16,"start":60.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","dots":1,"ql":3.0,"n":[{"m":72,"k":"c/5"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":70,"k":"a#/4"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":67,"k":"g/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":67,"k":"g/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":67,"k":"g/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":67,"k":"g/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"q","ql":1.0,"n":[{"m":35,"k":"b/1","tie":1},{"m":47,"k":"b/2","tie":1}]},{"t":1.0,"d":"q","ql":1.0,"n":[{"m":40,"k":"e/2"},{"m":52,"k":"e/3"}]},{"t":2.0,"d":"q","ql":1.0,"n":[{"m":43,"k":"g/2"},{"m":55,"k":"g/3"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":40,"k":"e/2"},{"m":52,"k":"e/3"}]}]}],"len":4.0},{"num":17,"start":64.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","dots":1,"ql":3.0,"n":[{"m":71,"k":"b/4"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":71,"k":"b/4"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":35,"k":"b/1"},{"m":47,"k":"b/2"}]}]}],"len":4.0},{"num":18,"start":68.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","dots":1,"ql":3.0,"n":[{"m":72,"k":"c/5"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":70,"k":"a#/4"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":67,"k":"g/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":67,"k":"g/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":67,"k":"g/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":67,"k":"g/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"q","ql":1.0,"n":[{"m":35,"k":"b/1","tie":1},{"m":47,"k":"b/2","tie":1}]},{"t":1.0,"d":"q","ql":1.0,"n":[{"m":40,"k":"e/2"},{"m":52,"k":"e/3"}]},{"t":2.0,"d":"q","ql":1.0,"n":[{"m":43,"k":"g/2"},{"m":55,"k":"g/3"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":40,"k":"e/2"},{"m":52,"k":"e/3"}]}]}],"len":4.0},{"num":19,"start":72.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":71,"k":"b/4"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":71,"k":"b/4"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":62,"k":"d/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":65,"k":"e#/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":62,"k":"d/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":65,"k":"e#/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":35,"k":"b/1"},{"m":47,"k":"b/2"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":32,"k":"g#/1"},{"m":44,"k":"g#/2"}]}]}],"len":4.0},{"num":20,"start":76.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":71,"k":"b/4"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":69,"k":"a/4"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":29,"k":"e#/1"},{"m":41,"k":"e#/2"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":30,"k":"f#/1"},{"m":42,"k":"f#/2"}]}]}],"len":4.0},{"num":21,"start":80.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":67,"k":"g/4"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":66,"k":"f#/4"}]}]}],"L":[{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":55,"k":"g/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":62,"k":"d/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":55,"k":"g/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":62,"k":"d/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":54,"k":"f#/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":54,"k":"f#/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]}]},{"hand":"L","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":35,"k":"b/1"},{"m":47,"k":"b/2"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":36,"k":"b#/1"},{"m":48,"k":"b#/2"}]}]}],"len":4.0},{"num":22,"start":84.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":61,"k":"c#/4"}]},{"t":2.0,"d":"q","ql":1.0,"n":[{"m":61,"k":"c#/4"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":61,"k":"c#/4"}]}]}],"L":[{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":49,"k":"c#/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":54,"k":"f#/3"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":49,"k":"c#/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":54,"k":"f#/3"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":49,"k":"c#/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":54,"k":"f#/3"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":49,"k":"c#/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":53,"k":"e#/3"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]}]},{"hand":"L","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":37,"k":"c#/2"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":37,"k":"c#/2"}]}]}],"len":4.0},{"num":23,"start":88.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"q","ql":1.0,"n":[{"m":54,"k":"f#/3"}]},{"t":1.0,"d":"q","ql":1.0,"rest":true},{"t":2.0,"d":"q","ql":1.0,"rest":true},{"t":3.0,"d":"8","dots":1,"ql":0.75,"n":[{"m":73,"k":"c#/5"}]},{"t":3.75,"d":"16","ql":0.25,"n":[{"m":73,"k":"c#/5"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":54,"k":"f#/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":69,"k":"a/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":69,"k":"a/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":30,"k":"f#/1"},{"m":37,"k":"c#/2"},{"m":42,"k":"f#/2"}]}]}],"len":4.0},{"num":24,"start":92.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","dots":1,"ql":3.0,"n":[{"m":73,"k":"c#/5"}]},{"t":3.0,"d":"8","dots":1,"ql":0.75,"n":[{"m":73,"k":"c#/5"}]},{"t":3.75,"d":"16","ql":0.25,"n":[{"m":73,"k":"c#/5"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":71,"k":"b/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":71,"k":"b/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":71,"k":"b/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":71,"k":"b/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":41,"k":"e#/2"},{"m":49,"k":"c#/3"},{"m":53,"k":"e#/3"}]}]}],"len":4.0},{"num":25,"start":96.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":73,"k":"c#/5"}]},{"t":2.0,"d":"q","ql":1.0,"n":[{"m":72,"k":"b#/4"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":73,"k":"c#/5"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":69,"k":"a/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":69,"k":"a/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":60,"k":"b#/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":69,"k":"a/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":69,"k":"a/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":42,"k":"f#/2"},{"m":54,"k":"f#/3"}]},{"t":2.0,"d":"q","ql":1.0,"n":[{"m":39,"k":"d#/2"},{"m":51,"k":"d#/3"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":37,"k":"c#/2"},{"m":49,"k":"c#/3"}]}]}],"len":4.0},{"num":26,"start":100.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","dots":1,"ql":3.0,"n":[{"m":75,"k":"d#/5"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":75,"k":"d#/5"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"h","dots":1,"ql":3.0,"n":[{"m":36,"k":"b#/1"},{"m":44,"k":"g#/2"},{"m":48,"k":"b#/2"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":36,"k":"b#/1"},{"m":44,"k":"g#/2"},{"m":48,"k":"b#/2"}]}]}],"len":4.0},{"num":27,"start":104.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":76,"k":"e/5"}]},{"t":2.0,"d":"q","ql":1.0,"n":[{"m":75,"k":"d#/5"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":73,"k":"c#/5"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":73,"k":"c#/5"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":73,"k":"c#/5"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":69,"k":"a/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":70,"k":"a#/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":37,"k":"c#/2"},{"m":44,"k":"g#/2"},{"m":49,"k":"c#/3"}]},{"t":2.0,"d":"q","ql":1.0,"n":[{"m":30,"k":"f#/1"},{"m":42,"k":"f#/2"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":31,"k":"f##/1"},{"m":43,"k":"f##/2"}]}]}],"len":4.0},{"num":28,"start":108.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"q","ql":1.0,"rest":true},{"t":1.0,"d":"q","ql":1.0,"n":[{"m":68,"k":"g#/4"}]},{"t":2.0,"d":"q","ql":1.0,"n":[{"m":69,"k":"a/4"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":66,"k":"f#/4"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":72,"k":"b#/4"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":60,"k":"b#/3"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":60,"k":"b#/3"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":69,"k":"a/4"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":60,"k":"b#/3"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":60,"k":"b#/3"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":32,"k":"g#/1"},{"m":44,"k":"g#/2"}]}]}],"len":4.0},{"num":29,"start":112.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"rest":true},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":60,"k":"b#/3"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":60,"k":"b#/3"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":60,"k":"b#/3"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":54,"k":"f#/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":60,"k":"b#/3"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"q","ql":1.0,"rest":true},{"t":1.0,"d":"q","ql":1.0,"n":[{"m":56,"k":"g#/3"}]},{"t":2.0,"d":"q","ql":1.0,"n":[{"m":57,"k":"a/3"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":54,"k":"f#/3"}]}]},{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":32,"k":"g#/1"},{"m":44,"k":"g#/2"}]}]}],"len":4.0},{"num":30,"start":116.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"q","ql":1.0,"rest":true},{"t":1.0,"d":"q","ql":1.0,"n":[{"m":73,"k":"c#/5"}]},{"t":2.0,"d":"q","ql":1.0,"n":[{"m":76,"k":"e/5"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":73,"k":"c#/5"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":52,"k":"e/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":73,"k":"c#/5"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":76,"k":"e/5"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":73,"k":"c#/5"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":32,"k":"g#/1"},{"m":44,"k":"g#/2"}]}]}],"len":4.0},{"num":31,"start":120.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"rest":true},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":52,"k":"e/3"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":52,"k":"e/3"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":52,"k":"e/3"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":52,"k":"e/3"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"q","ql":1.0,"rest":true},{"t":1.0,"d":"q","ql":1.0,"n":[{"m":61,"k":"c#/4"}]},{"t":2.0,"d":"q","ql":1.0,"n":[{"m":64,"k":"e/4"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":61,"k":"c#/4"}]}]},{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":32,"k":"g#/1"},{"m":44,"k":"g#/2"}]}]}],"len":4.0},{"num":32,"start":124.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":51,"k":"d#/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":54,"k":"f#/3"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":60,"k":"b#/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":60,"k":"b#/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":69,"k":"a/4"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":72,"k":"b#/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":32,"k":"g#/1"},{"m":44,"k":"g#/2"}]}]}],"len":4.0},{"num":33,"start":128.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":52,"k":"e/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":73,"k":"c#/5"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":76,"k":"e/5"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":73,"k":"c#/5"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":32,"k":"g#/1"},{"m":44,"k":"g#/2"}]}]}],"len":4.0},{"num":34,"start":132.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":67,"k":"f##/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":70,"k":"a#/4"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":67,"k":"f##/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":73,"k":"c#/5"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":70,"k":"a#/4"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":76,"k":"e/5"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":73,"k":"c#/5"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":79,"k":"f##/5"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":76,"k":"e/5"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":82,"k":"a#/5"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":32,"k":"g#/1"},{"m":44,"k":"g#/2"}]}]}],"len":4.0},{"num":35,"start":136.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":72,"k":"b#/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":69,"k":"a/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":75,"k":"d#/5"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":72,"k":"b#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":78,"k":"f#/5"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":75,"k":"d#/5"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":81,"k":"a/5"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":78,"k":"f#/5"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":84,"k":"b#/5"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":81,"k":"a/5"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":87,"k":"d#/6"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":32,"k":"g#/1"},{"m":44,"k":"g#/2"}]}]}],"len":4.0},{"num":36,"start":140.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":84,"k":"b#/5"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":78,"k":"f#/5"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":81,"k":"a/5"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":75,"k":"d#/5"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":78,"k":"f#/5"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":72,"k":"b#/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":75,"k":"d#/5"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":69,"k":"a/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":72,"k":"b#/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":69,"k":"a/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":32,"k":"g#/1","tie":1},{"m":44,"k":"g#/2","tie":1}]}]}],"len":4.0},{"num":37,"start":144.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":51,"k":"d#/3"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":54,"k":"f#/3"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":49,"k":"c#/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":54,"k":"f#/3"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"rest":true},{"t":0.3333333333333333,"d":"q","tup":[3,2],"ql":0.6666666666666666,"n":[{"m":51,"k":"d#/3"}]},{"t":1.0,"d":"q","tup":[3,2],"ql":1.0,"n":[{"m":49,"k":"c#/3"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":32,"k":"g#/1","tie":1},{"m":44,"k":"g#/2","tie":1}]}]}],"len":4.0},{"num":38,"start":148.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":48,"k":"b#/2"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":54,"k":"f#/3"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":54,"k":"f#/3"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":51,"k":"d#/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":54,"k":"f#/3"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":49,"k":"c#/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":54,"k":"f#/3"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":48,"k":"b#/2"}]},{"t":2.0,"d":"q","ql":1.0,"n":[{"m":51,"k":"d#/3"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":49,"k":"c#/3"}]}]},{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":32,"k":"g#/1"},{"m":44,"k":"g#/2"}]}]}],"len":4.0},{"num":39,"start":152.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":48,"k":"b#/2"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":54,"k":"f#/3"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":54,"k":"f#/3"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":50,"k":"d/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":54,"k":"f#/3"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":49,"k":"c#/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":54,"k":"f#/3"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":48,"k":"b#/2"}]},{"t":2.0,"d":"q","ql":1.0,"n":[{"m":50,"k":"d/3"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":49,"k":"c#/3"}]}]},{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":32,"k":"g#/1"},{"m":44,"k":"g#/2"}]}]}],"len":4.0},{"num":40,"start":156.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":48,"k":"b#/2"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":54,"k":"f#/3"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":54,"k":"f#/3"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":49,"k":"c#/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":52,"k":"e/3"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":49,"k":"c#/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":52,"k":"e/3"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":48,"k":"b#/2"}]},{"t":2.0,"d":"h","ql":2.0,"rest":true}]},{"hand":"L","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":32,"k":"g#/1"},{"m":44,"k":"g#/2"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":33,"k":"a/1"},{"m":45,"k":"a/2"}]}]}],"len":4.0},{"num":41,"start":160.0,"R":[],"L":[{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":51,"k":"d#/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":51,"k":"d#/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":51,"k":"d#/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":60,"k":"b#/3"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":51,"k":"d#/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":54,"k":"f#/3"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":60,"k":"b#/3"}]}]},{"hand":"L","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":30,"k":"f#/1"},{"m":42,"k":"f#/2"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":32,"k":"g#/1"},{"m":44,"k":"g#/2"}]}]}],"len":4.0},{"num":42,"start":164.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","dots":1,"ql":3.0,"rest":true},{"t":3.0,"d":"8","dots":1,"ql":0.75,"n":[{"m":68,"k":"g#/4"}]},{"t":3.75,"d":"16","ql":0.25,"n":[{"m":68,"k":"g#/4"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"q","ql":1.0,"rest":true},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]}]}],"L":[{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":52,"k":"e/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":1.0,"d":"h","dots":1,"ql":3.0,"rest":true}]},{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":37,"k":"c#/2"},{"m":44,"k":"g#/2"},{"m":49,"k":"c#/3"}]}]}],"len":4.0},{"num":43,"start":168.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","dots":1,"ql":3.0,"n":[{"m":68,"k":"g#/4"}]},{"t":3.0,"d":"8","dots":1,"ql":0.75,"n":[{"m":68,"k":"g#/4"}]},{"t":3.75,"d":"16","ql":0.25,"n":[{"m":68,"k":"g#/4"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":36,"k":"b#/1"},{"m":44,"k":"g#/2"},{"m":48,"k":"b#/2"}]}]}],"len":4.0},{"num":44,"start":172.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":68,"k":"g#/4"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":69,"k":"a/4"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":37,"k":"c#/2"},{"m":49,"k":"c#/3"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":30,"k":"f#/1"},{"m":42,"k":"f#/2"}]}]}],"len":4.0},{"num":45,"start":176.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":68,"k":"g#/4"}]},{"t":2.0,"d":"q","ql":1.0,"n":[{"m":66,"k":"f#/4"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":71,"k":"b/4"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":35,"k":"b/1"},{"m":47,"k":"b/2"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":35,"k":"b/1"},{"m":47,"k":"b/2"}]}]}],"len":4.0},{"num":46,"start":180.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"q","ql":1.0,"n":[{"m":64,"k":"e/4"}]},{"t":1.0,"d":"q","ql":1.0,"rest":true},{"t":2.0,"d":"q","ql":1.0,"rest":true},{"t":3.0,"d":"8","dots":1,"ql":0.75,"n":[{"m":71,"k":"b/4"}]},{"t":3.75,"d":"16","ql":0.25,"n":[{"m":71,"k":"b/4"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":40,"k":"e/2"},{"m":52,"k":"e/3"}]}]}],"len":4.0},{"num":47,"start":184.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","dots":1,"ql":3.0,"n":[{"m":71,"k":"b/4"}]},{"t":3.0,"d":"8","dots":1,"ql":0.75,"n":[{"m":71,"k":"b/4"}]},{"t":3.75,"d":"16","ql":0.25,"n":[{"m":71,"k":"b/4"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":69,"k":"a/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":69,"k":"a/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":69,"k":"a/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":69,"k":"a/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":39,"k":"d#/2"},{"m":51,"k":"d#/3"}]}]}],"len":4.0},{"num":48,"start":188.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":71,"k":"b/4"}]},{"t":2.0,"d":"q","ql":1.0,"n":[{"m":72,"k":"b#/4"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":73,"k":"c#/5"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":60,"k":"b#/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":40,"k":"e/2"},{"m":52,"k":"e/3"}]},{"t":2.0,"d":"q","ql":1.0,"n":[{"m":39,"k":"d#/2"},{"m":51,"k":"d#/3"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":37,"k":"c#/2"},{"m":49,"k":"c#/3"}]}]}],"len":4.0},{"num":49,"start":192.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":75,"k":"d#/5"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":76,"k":"e/5"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":73,"k":"c#/5"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":73,"k":"c#/5"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":36,"k":"b#/1"},{"m":44,"k":"g#/2"},{"m":48,"k":"b#/2"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":37,"k":"c#/2"},{"m":44,"k":"g#/2"},{"m":49,"k":"c#/3"}]}]}],"len":4.0},{"num":50,"start":196.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":74,"k":"d/5"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":72,"k":"b#/4"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":62,"k":"d/4"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":69,"k":"a/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":62,"k":"d/4"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":69,"k":"a/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":60,"k":"b#/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":60,"k":"b#/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":30,"k":"f#/1"},{"m":42,"k":"f#/2"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":32,"k":"g#/1"},{"m":44,"k":"g#/2"}]}]}],"len":4.0},{"num":51,"start":200.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","dots":1,"ql":3.0,"n":[{"m":73,"k":"c#/5"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":73,"k":"c#/5"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":65,"k":"e#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":65,"k":"e#/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":37,"k":"c#/2"},{"m":49,"k":"c#/3"}]}]}],"len":4.0},{"num":52,"start":204.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","dots":1,"ql":3.0,"n":[{"m":74,"k":"d/5"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":72,"k":"b#/4"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":69,"k":"a/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":69,"k":"a/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":69,"k":"a/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":69,"k":"a/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"q","ql":1.0,"n":[{"m":37,"k":"c#/2","tie":1},{"m":49,"k":"c#/3","tie":1}]},{"t":1.0,"d":"q","ql":1.0,"n":[{"m":42,"k":"f#/2"},{"m":54,"k":"f#/3"}]},{"t":2.0,"d":"q","ql":1.0,"n":[{"m":45,"k":"a/2"},{"m":57,"k":"a/3"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":42,"k":"f#/2"},{"m":54,"k":"f#/3"}]}]}],"len":4.0},{"num":53,"start":208.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","dots":1,"ql":3.0,"n":[{"m":73,"k":"c#/5"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":73,"k":"c#/5"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":65,"k":"e#/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":65,"k":"e#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":65,"k":"e#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":65,"k":"e#/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":37,"k":"c#/2"},{"m":49,"k":"c#/3"}]}]}],"len":4.0},{"num":54,"start":212.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","dots":1,"ql":3.0,"n":[{"m":74,"k":"d/5"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":72,"k":"b#/4"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":69,"k":"a/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":69,"k":"a/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":69,"k":"a/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":69,"k":"a/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"q","ql":1.0,"n":[{"m":37,"k":"c#/2","tie":1},{"m":49,"k":"c#/3","tie":1}]},{"t":1.0,"d":"q","ql":1.0,"n":[{"m":42,"k":"f#/2"},{"m":54,"k":"f#/3"}]},{"t":2.0,"d":"q","ql":1.0,"n":[{"m":45,"k":"a/2"},{"m":57,"k":"a/3"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":42,"k":"f#/2"},{"m":54,"k":"f#/3"}]}]}],"len":4.0},{"num":55,"start":216.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":73,"k":"c#/5"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":73,"k":"c#/5"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":65,"k":"e#/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":65,"k":"e#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":69,"k":"a/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":69,"k":"a/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":37,"k":"c#/2"},{"m":49,"k":"c#/3"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":30,"k":"f#/1"},{"m":42,"k":"f#/2"}]}]}],"len":4.0},{"num":56,"start":220.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","dots":1,"ql":3.0,"n":[{"m":71,"k":"b/4"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":71,"k":"b/4"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":69,"k":"a/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":69,"k":"a/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":69,"k":"a/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":59,"k":"b/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"h","dots":1,"ql":3.0,"n":[{"m":39,"k":"d#/2"},{"m":51,"k":"d#/3"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":40,"k":"e/2"},{"m":52,"k":"e/3"}]}]}],"len":4.0},{"num":57,"start":224.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"q","ql":1.0,"n":[{"m":69,"k":"a/4"}]},{"t":1.0,"d":"q","ql":1.0,"n":[{"m":69,"k":"a/4"}]},{"t":2.0,"d":"q","ql":1.0,"n":[{"m":68,"k":"g#/4"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":68,"k":"g#/4"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"q","ql":1.0,"n":[{"m":37,"k":"c#/2"},{"m":49,"k":"c#/3"}]},{"t":1.0,"d":"q","ql":1.0,"n":[{"m":39,"k":"d#/2"},{"m":51,"k":"d#/3"}]},{"t":2.0,"d":"q","ql":1.0,"n":[{"m":36,"k":"b#/1"},{"m":48,"k":"b#/2"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":37,"k":"c#/2"},{"m":49,"k":"c#/3"}]}]}],"len":4.0},{"num":58,"start":228.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":66,"k":"f#/4"}]},{"t":2.0,"d":"q","ql":1.0,"n":[{"m":68,"k":"g#/4"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":69,"k":"a/4"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":54,"k":"f#/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":54,"k":"f#/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":33,"k":"a/1"},{"m":45,"k":"a/2"}]},{"t":2.0,"d":"q","ql":1.0,"n":[{"m":32,"k":"g#/1"},{"m":44,"k":"g#/2"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":30,"k":"f#/1"},{"m":42,"k":"f#/2"}]}]}],"len":4.0},{"num":59,"start":232.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":68,"k":"g#/4"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":68,"k":"g#/4"}]}]},{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":54,"k":"f#/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":60,"k":"b#/3"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":54,"k":"f#/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":60,"k":"b#/3"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":32,"k":"g#/1"},{"m":44,"k":"g#/2"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":32,"k":"g#/1"},{"m":44,"k":"g#/2"}]}]}],"len":4.0},{"num":60,"start":236.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"q","ql":1.0,"n":[{"m":61,"k":"c#/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]}]}],"L":[{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":52,"k":"e/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":1.0,"d":"h","ql":2.0,"rest":true},{"t":3.0,"d":"q","ql":1.0,"rest":true}]},{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":36,"k":"b#/1"}]}]}],"len":4.0},{"num":61,"start":240.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"h","dots":1,"ql":3.0,"n":[{"m":44,"k":"g#/2"}]},{"t":3.0,"d":"8","dots":1,"ql":0.75,"n":[{"m":44,"k":"g#/2"}]},{"t":3.75,"d":"16","ql":0.25,"n":[{"m":44,"k":"g#/2"}]}]},{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":37,"k":"c#/2"}]}]}],"len":4.0},{"num":62,"start":244.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":73,"k":"c#/5"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":76,"k":"e/5"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":73,"k":"c#/5"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":80,"k":"g#/5"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":76,"k":"e/5"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":73,"k":"c#/5"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"h","dots":1,"ql":3.0,"n":[{"m":44,"k":"g#/2"}]},{"t":3.0,"d":"8","dots":1,"ql":0.75,"n":[{"m":44,"k":"g#/2"}]},{"t":3.75,"d":"16","ql":0.25,"n":[{"m":44,"k":"g#/2"}]}]},{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":37,"k":"c#/2"}]}]}],"len":4.0},{"num":63,"start":248.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":72,"k":"b#/4"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":75,"k":"d#/5"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":69,"k":"a/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":72,"k":"b#/4"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":69,"k":"a/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":54,"k":"f#/3"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"h","dots":1,"ql":3.0,"n":[{"m":44,"k":"g#/2"}]},{"t":3.0,"d":"q","ql":1.0,"n":[{"m":60,"k":"b#/3"}]}]},{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":32,"k":"g#/1"}]}]}],"len":4.0},{"num":64,"start":252.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":52,"k":"e/3"},{"m":61,"k":"c#/4"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":61,"k":"c#/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":64,"k":"e/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":73,"k":"c#/5"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":68,"k":"g#/4"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":76,"k":"e/5"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":73,"k":"c#/5"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":80,"k":"g#/5"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":76,"k":"e/5"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":73,"k":"c#/5"}]}]}],"L":[{"hand":"L","ev":[{"t":0.0,"d":"h","dots":1,"ql":3.0,"n":[{"m":44,"k":"g#/2"}]},{"t":3.0,"d":"8","dots":1,"ql":0.75,"n":[{"m":44,"k":"g#/2"}]},{"t":3.75,"d":"16","ql":0.25,"n":[{"m":44,"k":"g#/2"}]}]},{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":37,"k":"c#/2"}]}]}],"len":4.0},{"num":65,"start":256.0,"R":[{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":72,"k":"b#/4"}]},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":75,"k":"d#/5"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":69,"k":"a/4"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":72,"k":"b#/4"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":69,"k":"a/4"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":63,"k":"d#/4"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":66,"k":"f#/4"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":57,"k":"a/3"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":54,"k":"f#/3"}]}]}],"L":[],"len":4.0},{"num":66,"start":260.0,"R":[],"L":[],"len":4.0},{"num":67,"start":264.0,"R":[],"L":[{"hand":"R","ev":[{"t":0.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"rest":true},{"t":0.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":49,"k":"c#/3"}]},{"t":0.6666666666666666,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":52,"k":"e/3"}]},{"t":1.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":56,"k":"g#/3"}]},{"t":1.3333333333333333,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":52,"k":"e/3"}]},{"t":1.6666666666666667,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":49,"k":"c#/3"}]},{"t":2.0,"d":"h","ql":2.0,"rest":true}]},{"hand":"R","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":37,"k":"c#/2","tie":1},{"m":44,"k":"g#/2"}]},{"t":2.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":44,"k":"g#/2"}]},{"t":2.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":49,"k":"c#/3"}]},{"t":2.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":44,"k":"g#/2"}]},{"t":3.0,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":40,"k":"e/2"}]},{"t":3.3333333333333335,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":44,"k":"g#/2"}]},{"t":3.6666666666666665,"d":"8","tup":[3,2],"ql":0.3333333333333333,"n":[{"m":40,"k":"e/2"}]}]}],"len":4.0},{"num":68,"start":268.0,"R":[],"L":[{"hand":"L","ev":[{"t":0.0,"d":"h","ql":2.0,"rest":true},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":49,"k":"c#/3"},{"m":52,"k":"e/3"},{"m":56,"k":"g#/3"},{"m":61,"k":"c#/4"}]}]},{"hand":"L","ev":[{"t":0.0,"d":"h","ql":2.0,"n":[{"m":37,"k":"c#/2"}]},{"t":2.0,"d":"h","ql":2.0,"n":[{"m":37,"k":"c#/2"},{"m":44,"k":"g#/2"}]}]}],"len":4.0},{"num":69,"start":272.0,"R":[],"L":[{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":37,"k":"c#/2"},{"m":44,"k":"g#/2"},{"m":49,"k":"c#/3"}]}]},{"hand":"L","ev":[{"t":0.0,"d":"w","ql":4.0,"n":[{"m":52,"k":"e/3"},{"m":56,"k":"g#/3"},{"m":61,"k":"c#/4"}]}]}],"len":4.0}]}];</script>
+<script>
+// Small WebAudio piano-like synth + metronome click.
+const Synth = (() => {
+  let ctx = null, master = null, comp = null;
+  function ensure() {
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      ctx = new AC();
+      comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -18; comp.ratio.value = 4;
+      master = ctx.createGain(); master.gain.value = 0.55;
+      master.connect(comp); comp.connect(ctx.destination);
+    }
+    if (ctx.state === 'suspended') ctx.resume();
+    return ctx;
+  }
+  const freq = m => 440 * Math.pow(2, (m - 69) / 12);
+  // Play one note. dur in seconds (sustain length); when = ctx time (optional).
+  function note(midi, dur = 0.6, vel = 0.7, when = 0) {
+    const c = ensure(); if (!c) return;
+    const t = Math.max(c.currentTime, when || c.currentTime);
+    const f = freq(midi);
+    const g = c.createGain();
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(Math.min(12000, f * 7 + 800), t);
+    lp.frequency.exponentialRampToValueAtTime(Math.min(8000, f * 2.5 + 300), t + 0.8);
+    const amp = 0.22 * vel * (midi < 48 ? 1.25 : midi > 84 ? 0.75 : 1);
+    const decay = Math.max(0.5, 3.2 - (midi - 36) * 0.035);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(amp, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(amp * 0.45, t + 0.12);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(0.25, Math.min(dur + 0.25, decay)));
+    const stop = t + Math.max(0.3, Math.min(dur + 0.3, decay + 0.05));
+    const partials = [[1, 1, 'triangle'], [2, 0.35, 'sine'], [3, 0.12, 'sine'], [1.002, 0.5, 'sine']];
+    for (const [mul, lvl, type] of partials) {
+      const o = c.createOscillator(); o.type = type; o.frequency.value = f * mul;
+      const og = c.createGain(); og.gain.value = lvl;
+      o.connect(og); og.connect(lp); o.start(t); o.stop(stop);
+    }
+    lp.connect(g); g.connect(master);
+  }
+  function click(accent, when = 0) {
+    const c = ensure(); if (!c) return;
+    const t = Math.max(c.currentTime, when || c.currentTime);
+    const o = c.createOscillator(), g = c.createGain();
+    o.frequency.value = accent ? 1600 : 1100;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(accent ? 0.25 : 0.15, t + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.06);
+  }
+  return { ensure, note, click, now: () => (ctx ? ctx.currentTime : 0) };
+})();
+
+// MIDI input: Web MIDI (USB / OS-paired) and Web Bluetooth (BLE MIDI, e.g. WIDI Master).
+const Input = (() => {
+  const listeners = new Set();
+  const devices = new Map(); // id -> {name, kind}
+  let statusCb = () => {};
+  const BLE_SERVICE = '03b80e5a-ede8-4b33-a751-6ce34ec4c700';
+  const BLE_CHAR = '7772e5db-3868-4112-a1a9-f2669d106bf3';
+
+  function emit(type, note, vel) { for (const l of listeners) l(type, note, vel); }
+  function handleMsg(status, d1, d2) {
+    const t = status & 0xf0;
+    if (t === 0x90 && d2 > 0) emit('on', d1, d2 / 127);
+    else if (t === 0x80 || (t === 0x90 && d2 === 0)) emit('off', d1, 0);
+  }
+  function changed() { statusCb([...devices.values()]); }
+
+  // ---- Web MIDI ----
+  let midiAccess = null;
+  async function connectWebMidi() {
+    if (!navigator.requestMIDIAccess) throw new Error('This browser has no Web MIDI. Use Chrome or Edge (on Android, Chrome).');
+    midiAccess = midiAccess || await navigator.requestMIDIAccess({ sysex: false });
+    const bind = () => {
+      for (const [id, d] of [...devices]) if (d.kind === 'midi') devices.delete(id);
+      midiAccess.inputs.forEach(inp => {
+        inp.onmidimessage = e => { const d = e.data; if (d.length >= 3) handleMsg(d[0], d[1], d[2]); };
+        if (inp.state !== 'disconnected') devices.set('midi:' + inp.id, { name: inp.name || 'MIDI input', kind: 'midi' });
+      });
+      changed();
+    };
+    midiAccess.onstatechange = bind;
+    bind();
+    return midiAccess.inputs.size;
+  }
+
+  // ---- BLE MIDI ----
+  function parseBle(dv) {
+    const d = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
+    if (d.length < 3) return;
+    let i = 1, status = 0;
+    while (i < d.length) {
+      let b = d[i];
+      if (b & 0x80) { // timestamp low byte
+        i++; if (i >= d.length) break;
+        b = d[i];
+        if (b & 0x80) { status = b; i++; }
+      }
+      if (status === 0xf0) { while (i < d.length && d[i] !== 0xf7) i++; i++; continue; }
+      if (!status || status >= 0xf8) { i++; continue; }
+      const t = status & 0xf0;
+      const n = (t === 0xc0 || t === 0xd0) ? 1 : (status >= 0xf0 ? 0 : 2);
+      if (n === 0) { i++; continue; }
+      if (i + n - 1 >= d.length) break;
+      handleMsg(status, d[i], n === 2 ? d[i + 1] : 0);
+      i += n;
+    }
+  }
+  async function connectBle() {
+    if (!navigator.bluetooth) throw new Error('Bluetooth MIDI needs Chrome on Android, Windows or macOS (not iPhone/Safari or Firefox). It also must be allowed on this page.');
+    const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [BLE_SERVICE] }] });
+    const id = 'ble:' + dev.id;
+    const connect = async () => {
+      const server = await dev.gatt.connect();
+      const svc = await server.getPrimaryService(BLE_SERVICE);
+      const ch = await svc.getCharacteristic(BLE_CHAR);
+      ch.addEventListener('characteristicvaluechanged', e => parseBle(e.target.value));
+      await ch.startNotifications();
+      devices.set(id, { name: dev.name || 'Bluetooth MIDI', kind: 'ble' });
+      changed();
+    };
+    dev.addEventListener('gattserverdisconnected', async () => {
+      devices.delete(id); changed();
+      // try to reconnect a few times (adapter power blips, piano switched off)
+      for (let k = 0; k < 3; k++) {
+        await new Promise(r => setTimeout(r, 1500 * (k + 1)));
+        try { await connect(); return; } catch (e) { /* retry */ }
+      }
+    });
+    await connect();
+    return dev.name;
+  }
+
+  // ---- Computer keyboard fallback ----
+  const KEYMAP = 'awsedftgyhujkolp;'; // C .. E (17 semitones)
+  let kbOctave = 60;
+  const down = new Set();
+  window.addEventListener('keydown', e => {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
+    const k = e.key.toLowerCase();
+    if (k === 'z') { kbOctave = Math.max(24, kbOctave - 12); return; }
+    if (k === 'x') { kbOctave = Math.min(96, kbOctave + 12); return; }
+    const idx = KEYMAP.indexOf(k);
+    if (idx < 0 || e.repeat || e.ctrlKey || e.metaKey) return;
+    const m = kbOctave + idx; down.add(k + ':' + m);
+    emit('on', m, 0.7);
+  });
+  window.addEventListener('keyup', e => {
+    const k = e.key.toLowerCase(); const idx = KEYMAP.indexOf(k);
+    if (idx < 0) return;
+    for (const s of [...down]) if (s.startsWith(k + ':')) { down.delete(s); emit('off', +s.split(':')[1], 0); }
+  });
+
+  // Re-attach previously granted Web MIDI quietly on load.
+  async function autoconnect() {
+    try {
+      if (navigator.permissions && navigator.requestMIDIAccess) {
+        const p = await navigator.permissions.query({ name: 'midi' });
+        if (p.state === 'granted') await connectWebMidi();
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  return {
+    on: fn => listeners.add(fn), off: fn => listeners.delete(fn),
+    emit, connectWebMidi, connectBle, autoconnect, parseBle,
+    onStatus: fn => { statusCb = fn; changed(); },
+    devices: () => [...devices.values()],
+  };
+})();
+
+// Song model: preparation for practice, automatic fingering, easy-version generator, importers.
+//
+// Song JSON format (shared by built-in songs and imports):
+// { id, title, composer, level, bpm (quarter notes / min), time:[num,den], key:'E' (VexFlow key spec),
+//   measures:[ { num, start (quarters from song start), len (quarters),
+//                R:[ {hand:'R'|'L', ev:[Event]} ],   // voices on the treble staff
+//                L:[ {hand, ev:[Event]} ] } ] }        // voices on the bass staff
+// Event: { t (quarters from bar start), d:'w'|'h'|'q'|'8'|'16'|'32', dots?, tup?:[3,2], ql (quarters), rest?,
+//          n:[{m: midi, k:'g#/4', tie?:1 (held from previous, not re-struck), f?: finger}] }
+
+const Song = (() => {
+  const EPS = 1e-4;
+  const WHITE = [0, 0.5, 1, 1.5, 2, 3, 3.5, 4, 4.5, 5, 5.5, 6];
+  const isBlack = m => [1, 3, 6, 8, 10].includes(((m % 12) + 12) % 12);
+  const wpos = m => Math.floor(m / 12) * 7 + WHITE[((m % 12) + 12) % 12];
+
+  // ---------- practice preparation ----------
+  function prepare(song) {
+    const notes = [];
+    let evId = 0;
+    song.events = [];
+    song.measures.forEach((ms, mi) => {
+      for (const staff of ['R', 'L']) {
+        (ms[staff] || []).forEach((voice, vi) => {
+          voice.ev.forEach((e, ei) => {
+            e.id = evId++;
+            e.staff = staff; e.mi = mi; e.hand = voice.hand;
+            song.events.push(e);
+            if (e.rest || !e.n) return;
+            for (const n of e.n) {
+              if (n.tie) {
+                // extend the held note
+                for (let j = notes.length - 1; j >= 0 && j > notes.length - 40; j--) {
+                  if (notes[j].midi === n.m && notes[j].hand === voice.hand) { notes[j].dur = ms.start + e.t + e.ql - notes[j].time; break; }
+                }
+                continue;
+              }
+              notes.push({ midi: n.m, time: ms.start + e.t, dur: e.ql, hand: voice.hand, ev: e, n });
+            }
+          });
+        });
+      }
+    });
+    notes.sort((a, b) => a.time - b.time || a.midi - b.midi);
+    notes.forEach((n, i) => (n.i = i));
+    song.notes = notes;
+    song.total = song.measures.length ? song.measures[song.measures.length - 1].start + song.measures[song.measures.length - 1].len : 0;
+    assignFingers(song);
+    let lo = 127, hi = 0;
+    for (const n of notes) { lo = Math.min(lo, n.midi); hi = Math.max(hi, n.midi); }
+    song.range = notes.length ? [lo, hi] : [48, 72];
+    return song;
+  }
+
+  // Groups of simultaneous notes (time-sorted) for the selected hands.
+  function steps(song, hands) {
+    const out = [];
+    for (const n of song.notes) {
+      if (hands !== 'B' && n.hand !== hands) continue;
+      const last = out[out.length - 1];
+      if (last && Math.abs(last.time - n.time) < EPS) last.notes.push(n);
+      else out.push({ time: n.time, notes: [n] });
+    }
+    return out;
+  }
+
+  // ---------- automatic fingering ----------
+  // Dynamic programming over finger assignments, scored with a finger-pair stretch table
+  // (after Parncutt et al., 1997): for each ordered finger pair, the relaxed / comfortable /
+  // practical semitone distances for the right hand. The left hand mirrors it.
+  const PAIRS = { // [minPrac, minComf, minRel, maxRel, maxComf, maxPrac]
+    '1-2': [-5, -3, 1, 5, 8, 10], '1-3': [-4, -2, 3, 7, 10, 12], '1-4': [-3, -1, 5, 9, 12, 14], '1-5': [-1, 1, 7, 10, 13, 15],
+    '2-3': [1, 1, 1, 2, 3, 5], '2-4': [1, 1, 3, 4, 5, 7], '2-5': [2, 2, 5, 6, 8, 10],
+    '3-4': [1, 1, 1, 2, 2, 4], '3-5': [1, 1, 3, 4, 5, 7], '4-5': [1, 1, 1, 2, 3, 5],
+  };
+  // cost of finger fa on pitch a followed/accompanied by finger fb on pitch b (sign: +1 RH, -1 LH)
+  function pairCost(fa, a, fb, b, sign, simultaneous) {
+    let d = (b - a) * sign;
+    if (fa === fb) return d === 0 ? 0 : (simultaneous ? 50 : 3 + Math.abs(d) * 0.15);
+    let lo = fa, hi = fb;
+    if (fa > fb) { lo = fb; hi = fa; d = -d; }
+    const [minP, minC, minR, maxR, maxC, maxP] = PAIRS[lo + '-' + hi];
+    if (d >= minR && d <= maxR) return 0;
+    const out = d < minR ? minR - d : d - maxR;
+    const inComf = d >= minC && d <= maxC, inPrac = d >= minP && d <= maxP;
+    if (inComf) return out * 0.6;
+    if (inPrac) return out * 1.2;
+    return simultaneous ? 40 + out : 3.5 + out * 0.25; // a hand shift (sequence) or impossible stretch (chord)
+  }
+  function combos(k) {
+    const res = [];
+    const rec = (start, cur) => {
+      if (cur.length === k) { res.push(cur.slice()); return; }
+      for (let f = start; f <= 5; f++) { cur.push(f); rec(f + 1, cur); cur.pop(); }
+    };
+    rec(1, []);
+    return res;
+  }
+  const COMBOS = [[], combos(1), combos(2), combos(3), combos(4), combos(5)];
+
+  function assignFingers(song) {
+    for (const hand of ['R', 'L']) {
+      const slices = [];
+      for (const n of song.notes) {
+        if (n.hand !== hand) continue;
+        const last = slices[slices.length - 1];
+        if (last && Math.abs(last.time - n.time) < EPS) last.notes.push(n);
+        else slices.push({ time: n.time, notes: [n] });
+      }
+      if (!slices.length) continue;
+      const sign = hand === 'R' ? 1 : -1;
+      // notes still held from earlier slices constrain the hand (e.g. melody held over moving inner notes)
+      const heldAt = si => {
+        const t = slices[si].time, out = [];
+        for (let k = si - 1; k >= 0 && k >= si - 12; k--) for (const n of slices[k].notes) if (n.time + n.dur > t + 0.05) out.push(n);
+        return out;
+      };
+      const cands = slices.map((s, si) => {
+        const seen = new Set();
+        let ns = s.notes.filter(n => !seen.has(n.midi) && seen.add(n.midi)).map(n => ({ midi: n.midi }));
+        const held = heldAt(si).filter(h => !seen.has(h.midi) && seen.add(h.midi)).map(h => ({ midi: h.midi, held: true }));
+        ns = ns.concat(held).sort((a, b) => a.midi - b.midi);
+        while (ns.length > 5) { // drop held notes first, then inner notes
+          const hi = ns.findIndex(n => n.held);
+          ns.splice(hi >= 0 ? hi : Math.floor(ns.length / 2), 1);
+        }
+        const k = ns.length;
+        return COMBOS[k].map(cmb => {
+          const fs = hand === 'R' ? cmb : cmb.slice().reverse(); // fingers in ascending-pitch order
+          let c = 0;
+          for (let i = 0; i + 1 < k; i++) c += pairCost(fs[i], ns[i].midi, fs[i + 1], ns[i + 1].midi, sign, true);
+          ns.forEach((n, i) => {
+            if (n.held) return;
+            if (isBlack(n.midi) && fs[i] === 1) c += (k === 1 ? 1.2 : 0.5);
+            if (isBlack(n.midi) && fs[i] === 5) c += 0.3;
+            if (fs[i] === 4) c += 0.2;
+          });
+          return { fs, ns, c };
+        });
+      });
+      const trans = (p, c) => {
+        let sum = 0, cnt = 0;
+        for (let i = 0; i < c.ns.length; i++) {
+          for (let j = 0; j < p.ns.length; j++) {
+            if (c.ns[i].midi === p.ns[j].midi && (c.ns[i].held || p.ns[j].held || true)) {
+              if (c.ns[i].held) { sum += c.fs[i] === p.fs[j] ? 0 : 4; cnt++; continue; }
+            }
+            if (c.ns[i].held || p.ns[j].held && c.ns.some(x => x.midi === p.ns[j].midi)) continue;
+            sum += pairCost(p.fs[j], p.ns[j].midi, c.fs[i], c.ns[i].midi, sign, false); cnt++;
+          }
+        }
+        return cnt ? sum / Math.sqrt(cnt) : 0;
+      };
+      const best = cands.map(cs => cs.map(() => ({ cost: Infinity, prev: -1 })));
+      cands[0].forEach((c, j) => (best[0][j].cost = c.c));
+      for (let i = 1; i < slices.length; i++) {
+        const gap = slices[i].time - slices[i - 1].time;
+        const relax = gap > 1.5 ? 0.35 : 1; // more time = easier to move the hand
+        cands[i].forEach((c, j) => {
+          let bc = Infinity, bp = -1;
+          cands[i - 1].forEach((p, pj) => {
+            const base = best[i - 1][pj].cost;
+            if (base === Infinity) return;
+            const t = base + relax * trans(p, c);
+            if (t < bc) { bc = t; bp = pj; }
+          });
+          best[i][j] = { cost: bc + c.c, prev: bp };
+        });
+      }
+      let j = 0, bc = Infinity;
+      best[slices.length - 1].forEach((b, k) => { if (b.cost < bc) { bc = b.cost; j = k; } });
+      for (let i = slices.length - 1; i >= 0; i--) {
+        const c = cands[i][j];
+        c.ns.forEach((n, k) => {
+          if (n.held) return;
+          for (const nn of slices[i].notes) if (nn.midi === n.midi) { nn.finger = c.fs[k]; if (nn.n.f == null) nn.n.f = c.fs[k]; }
+        });
+        j = best[i][j].prev;
+        if (j < 0 && i > 0) j = 0;
+      }
+      for (const s of slices) for (const n of s.notes) if (n.n.f != null) n.finger = n.n.f;
+    }
+  }
+
+  // ---------- easy version generator ----------
+  function makeEasy(song) {
+    const s = JSON.parse(JSON.stringify(song, (k, v) => (['events', 'notes', 'id_', 'staff', 'mi', 'hand_', 'f'].includes(k) && k !== 'id' ? undefined : v)));
+    s.id = song.id.replace(/-advanced$/, '') + '-easy';
+    s.level = 'easy';
+    for (const ms of s.measures) {
+      for (const staff of ['R', 'L']) {
+        const vs = (ms[staff] || []).filter(v => v.hand === staff && v.ev.some(e => !e.rest));
+        const keep = vs.length ? [vs[0]] : [];
+        for (const v of keep) for (const e of v.ev) {
+          if (!e.n || !e.n.length) continue;
+          const pick = staff === 'R' ? e.n.reduce((a, b) => (b.m > a.m ? b : a)) : e.n.reduce((a, b) => (b.m < a.m ? b : a));
+          e.n = [pick];
+        }
+        ms[staff] = keep;
+      }
+    }
+    return s;
+  }
+
+  // ---------- helpers for importers ----------
+  const KEYS_BY_FIFTHS = { '-7': 'Cb', '-6': 'Gb', '-5': 'Db', '-4': 'Ab', '-3': 'Eb', '-2': 'Bb', '-1': 'F', 0: 'C', 1: 'G', 2: 'D', 3: 'A', 4: 'E', 5: 'B', 6: 'F#', 7: 'C#' };
+  const SHARP = ['c', 'c#', 'd', 'd#', 'e', 'f', 'f#', 'g', 'g#', 'a', 'a#', 'b'];
+  const FLAT = ['c', 'db', 'd', 'eb', 'e', 'f', 'gb', 'g', 'ab', 'a', 'bb', 'b'];
+  const spell = (m, fifths) => (fifths < 0 ? FLAT : SHARP)[m % 12] + '/' + (Math.floor(m / 12) - 1);
+  // value in 16ths -> [d, dots]
+  const VAL16 = [[16, 'w', 0], [12, 'h', 1], [8, 'h', 0], [6, 'q', 1], [4, 'q', 0], [3, '8', 1], [2, '8', 0], [1, '16', 0]];
+  function split16(len, pos) {
+    // split a length into notatable pieces, preferring to break at beat boundaries
+    const out = [];
+    while (len > 0) {
+      let v = VAL16.find(([u]) => u <= len && (pos % Math.min(u, 4) === 0 || u <= 2)) || VAL16[VAL16.length - 1];
+      out.push(v); len -= v[0]; pos += v[0];
+    }
+    return out;
+  }
+  function qlToDur(ql) {
+    const table = [[4, 'w', 0], [3, 'h', 1], [2, 'h', 0], [1.5, 'q', 1], [1, 'q', 0], [0.75, '8', 1], [0.5, '8', 0], [0.375, '16', 1], [0.25, '16', 0], [0.125, '32', 0]];
+    let best = table[0], bd = 1e9;
+    for (const r of table) { const d = Math.abs(r[0] - ql); if (d < bd) { bd = d; best = r; } }
+    return best;
+  }
+
+  // ---------- MIDI file import ----------
+  function parseMidiFile(buf) {
+    const d = new DataView(buf);
+    let p = 0;
+    const str = n => { let s = ''; for (let i = 0; i < n; i++) s += String.fromCharCode(d.getUint8(p + i)); p += n; return s; };
+    const u32 = () => { const v = d.getUint32(p); p += 4; return v; };
+    const u16 = () => { const v = d.getUint16(p); p += 2; return v; };
+    const vlq = () => { let v = 0, b; do { b = d.getUint8(p++); v = (v << 7) | (b & 0x7f); } while (b & 0x80); return v; };
+    if (str(4) !== 'MThd') throw new Error('Not a MIDI file');
+    const hlen = u32(); const format = u16(); const ntr = u16(); const div = u16(); p += hlen - 6;
+    if (div & 0x8000) throw new Error('SMPTE-timed MIDI files are not supported');
+    const tracks = []; let tempo = 500000, ts = [4, 4], fifths = 0, tsSet = false, tempoSet = false, keySet = false, name = '';
+    for (let t = 0; t < ntr && p < d.byteLength; t++) {
+      const id = str(4); const len = u32(); const end = p + len;
+      if (id !== 'MTrk') { p = end; continue; }
+      let tick = 0, rs = 0; const on = {}; const notes = [];
+      while (p < end) {
+        tick += vlq();
+        let st = d.getUint8(p);
+        if (st & 0x80) { p++; if (st < 0xf0) rs = st; } else st = rs;
+        if (st === 0xff) {
+          const type = d.getUint8(p++); const l = vlq(); const s = p;
+          if (type === 0x51 && !tempoSet) { tempo = (d.getUint8(s) << 16) | (d.getUint8(s + 1) << 8) | d.getUint8(s + 2); tempoSet = true; }
+          if (type === 0x58 && !tsSet) { ts = [d.getUint8(s), Math.pow(2, d.getUint8(s + 1))]; tsSet = true; }
+          if (type === 0x59 && !keySet) { fifths = d.getInt8(s); keySet = true; }
+          if (type === 0x03 && !name && l) { let q = ''; for (let i = 0; i < l; i++) q += String.fromCharCode(d.getUint8(s + i)); name = q; }
+          p = s + l;
+        } else if (st === 0xf0 || st === 0xf7) { p += vlq(); }
+        else {
+          const ty = st & 0xf0; const ch = st & 15;
+          const a = d.getUint8(p++); const b = (ty === 0xc0 || ty === 0xd0) ? 0 : d.getUint8(p++);
+          if (ch === 9) continue; // drums
+          if (ty === 0x90 && b > 0) { (on[a] = on[a] || []).push(tick); }
+          else if (ty === 0x80 || (ty === 0x90 && b === 0)) {
+            const s = on[a] && on[a].shift();
+            if (s != null) notes.push({ m: a, s, e: tick, ch });
+          }
+        }
+      }
+      p = end;
+      if (notes.length) tracks.push(notes);
+    }
+    return { div, tracks, tempo, ts, fifths, name, format };
+  }
+
+  function fromMidi(buf, title) {
+    const mf = parseMidiFile(buf);
+    if (!mf.tracks.length) throw new Error('No notes found in this MIDI file');
+    const g = mf.div / 4; // 16th note in ticks
+    const all = [];
+    const mean = tr => tr.reduce((a, n) => a + n.m, 0) / tr.length;
+    const tr = mf.tracks.slice().sort((a, b) => b.length - a.length);
+    if (tr.length >= 2) {
+      const [a, b] = tr[0].length && mean(tr[0]) >= mean(tr[1]) ? [tr[0], tr[1]] : [tr[1], tr[0]];
+      a.forEach(n => all.push({ ...n, h: 'R' })); b.forEach(n => all.push({ ...n, h: 'L' }));
+      for (const t of tr.slice(2)) t.forEach(n => all.push({ ...n, h: n.m >= 60 ? 'R' : 'L' }));
+    } else tr[0].forEach(n => all.push({ ...n, h: n.m >= 60 ? 'R' : 'L' }));
+    for (const n of all) { n.q0 = Math.round(n.s / g); n.q1 = Math.max(n.q0 + 1, Math.round(n.e / g)); }
+    const barLen = Math.round(mf.ts[0] * 16 / mf.ts[1]);
+    const lastQ = Math.max(...all.map(n => n.q1));
+    const nBars = Math.max(1, Math.ceil(lastQ / barLen));
+    const fifths = mf.fifths;
+    const measures = [];
+    for (let b = 0; b < nBars; b++) {
+      const ms = { num: b + 1, start: b * barLen / 4, len: barLen / 4, R: [], L: [] };
+      for (const h of ['R', 'L']) {
+        const bs = b * barLen, be = bs + barLen;
+        const inBar = all.filter(n => n.h === h && n.q0 >= bs && n.q0 < be);
+        const onsets = [...new Set(inBar.map(n => n.q0))].sort((x, y) => x - y);
+        const ev = []; let pos = bs;
+        const pushRest = (from, to) => { let q = from; for (const [u, dd, dots] of split16(to - from, from - bs)) { ev.push({ t: (q - bs) / 4, d: dd, dots, ql: u / 4, rest: true }); q += u; } };
+        onsets.forEach((o, i) => {
+          if (o > pos) pushRest(pos, o);
+          const ns = inBar.filter(n => n.q0 === o);
+          const next = i + 1 < onsets.length ? onsets[i + 1] : be;
+          const len = Math.max(1, Math.min(next, be, Math.min(...ns.map(n => n.q1))) - o);
+          const uniq = [...new Set(ns.map(n => n.m))].sort((x, y) => x - y);
+          let q = o, first = true;
+          for (const [u, dd, dots] of split16(len, o - bs)) {
+            ev.push({ t: (q - bs) / 4, d: dd, dots, ql: u / 4, n: uniq.map(m => ({ m, k: spell(m, fifths), ...(first ? {} : { tie: 1 }) })) });
+            q += u; first = false;
+          }
+          pos = o + len;
+        });
+        if (pos < be) pushRest(pos, be);
+        ev.forEach(e => { if (!e.dots) delete e.dots; });
+        ms[h] = [{ hand: h, ev }];
+      }
+      measures.push(ms);
+    }
+    return {
+      id: 'imp-' + Date.now().toString(36), title: title || mf.name || 'Imported song', composer: 'Imported',
+      level: 'advanced', bpm: Math.round(60000000 / mf.tempo), time: mf.ts, key: KEYS_BY_FIFTHS[fifths] || 'C',
+      source: 'Imported MIDI file', measures, imported: true,
+    };
+  }
+
+  // ---------- MusicXML import (uncompressed .musicxml / .xml) ----------
+  function fromMusicXml(text, title) {
+    const doc = new DOMParser().parseFromString(text, 'application/xml');
+    if (doc.querySelector('parsererror')) throw new Error('Could not read this MusicXML file');
+    const parts = [...doc.querySelectorAll('part')];
+    if (!parts.length) throw new Error('No parts found in this MusicXML file');
+    const q = (el, sel) => el.querySelector(sel);
+    const num = (el, sel, dflt) => { const x = el && el.querySelector(sel); return x ? parseFloat(x.textContent) : dflt; };
+    const STEP = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+    const TYPE = { whole: 'w', half: 'h', quarter: 'q', eighth: '8', '16th': '16', '32nd': '32', '64th': '32', breve: 'w' };
+    let fifths = 0, time = [4, 4], bpm = null;
+    const snd = doc.querySelector('sound[tempo]'); if (snd) bpm = parseFloat(snd.getAttribute('tempo'));
+    const perMeasure = []; // index -> {R:{voiceKey: {hand, ev}}, L:{}}
+    const usePartsAsHands = parts.length >= 2;
+    parts.slice(0, 2).forEach((part, pi) => {
+      let div = 1;
+      [...part.querySelectorAll(':scope > measure')].forEach((meas, mi) => {
+        const attr = q(meas, 'attributes');
+        if (attr) {
+          div = num(attr, 'divisions', div);
+          const f = q(attr, 'key > fifths'); if (f && pi === 0 && mi === 0) fifths = parseInt(f.textContent, 10);
+          if (q(attr, 'time > beats') && mi === 0) time = [parseInt(q(attr, 'time > beats').textContent, 10), parseInt(q(attr, 'time > beat-type').textContent, 10)];
+        }
+        const slot = perMeasure[mi] = perMeasure[mi] || { R: {}, L: {} };
+        let pos = 0, lastStart = 0, lastEv = null;
+        for (const el of meas.children) {
+          if (el.tagName === 'backup') { pos -= num(el, 'duration', 0); continue; }
+          if (el.tagName === 'forward') { pos += num(el, 'duration', 0); continue; }
+          if (el.tagName !== 'note') continue;
+          if (q(el, 'grace') || q(el, 'cue')) continue;
+          const dur = num(el, ':scope > duration', 0);
+          const isChord = !!q(el, ':scope > chord');
+          const start = isChord ? lastStart : pos;
+          if (!isChord) pos += dur;
+          lastStart = start;
+          const staffN = parseInt((q(el, 'staff') || { textContent: '1' }).textContent, 10);
+          const staff = usePartsAsHands ? (pi === 0 ? 'R' : 'L') : (staffN >= 2 ? 'L' : 'R');
+          const vkey = (q(el, 'voice') || { textContent: '1' }).textContent + ':' + staffN;
+          const ql = dur / div;
+          if (isChord && lastEv && lastEv._vk === vkey + staff) {
+            const pe = q(el, 'pitch');
+            if (pe) lastEv.n.push(pitch(pe, el));
+            continue;
+          }
+          const bucket = slot[staff][vkey] = slot[staff][vkey] || { hand: staff, ev: [] };
+          const ty = q(el, ':scope > type');
+          let d, dots;
+          if (ty && TYPE[ty.textContent]) { d = TYPE[ty.textContent]; dots = el.querySelectorAll(':scope > dot').length; }
+          else { const r = qlToDur(ql); d = r[1]; dots = r[2]; }
+          const e = { t: start / div, d, ql, _vk: vkey + staff };
+          if (dots) e.dots = dots;
+          const tm = q(el, 'time-modification');
+          if (tm) e.tup = [num(tm, 'actual-notes', 3), num(tm, 'normal-notes', 2)];
+          if (q(el, 'rest')) e.rest = true;
+          else { const pe = q(el, 'pitch'); if (!pe) continue; e.n = [pitch(pe, el)]; }
+          bucket.ev.push(e); lastEv = e;
+        }
+      });
+    });
+    function pitch(pe, el) {
+      const step = q(pe, 'step').textContent.trim();
+      const alter = num(pe, 'alter', 0); const oct = num(pe, 'octave', 4);
+      const m = 12 * (oct + 1) + STEP[step] + alter;
+      const acc = alter > 0 ? '#'.repeat(alter) : alter < 0 ? 'b'.repeat(-alter) : '';
+      const n = { m, k: step.toLowerCase() + acc + '/' + oct };
+      if ([...el.querySelectorAll(':scope > tie')].some(t => t.getAttribute('type') === 'stop')) n.tie = 1;
+      return n;
+    }
+    const len = time[0] * 4 / time[1];
+    let start = 0;
+    const measures = perMeasure.map((slot, i) => {
+      const ms = { num: i + 1, start, len, R: [], L: [] };
+      for (const st of ['R', 'L']) {
+        ms[st] = Object.values(slot[st]).filter(v => v.ev.some(e => !e.rest)).map(v => {
+          v.ev.forEach(e => delete e._vk);
+          v.ev.sort((a, b) => a.t - b.t);
+          return v;
+        });
+      }
+      // pickup / short bars
+      const maxEnd = Math.max(0, ...['R', 'L'].flatMap(st => ms[st].flatMap(v => v.ev.map(e => e.t + e.ql))));
+      if (i === 0 && maxEnd > 0 && maxEnd < len - EPS) ms.len = maxEnd;
+      start += ms.len;
+      return ms;
+    });
+    let ttl = title;
+    const wt = doc.querySelector('work-title, movement-title'); if (wt && wt.textContent.trim()) ttl = wt.textContent.trim();
+    const comp = doc.querySelector('creator[type="composer"]');
+    return {
+      id: 'imp-' + Date.now().toString(36), title: ttl || 'Imported song', composer: comp ? comp.textContent.trim() : 'Imported',
+      level: 'advanced', bpm: bpm || 90, time, key: KEYS_BY_FIFTHS[fifths] || 'C', source: 'Imported MusicXML file', measures, imported: true,
+    };
+  }
+
+  return { prepare, steps, makeEasy, fromMidi, fromMusicXml, isBlack, wpos, qlToDur, parseMidiFile };
+})();
+
+// Renders a song as one long two-staff line with VexFlow, and maps time <-> x position.
+const Score = (() => {
+  const VF = () => Vex.Flow;
+  const STAVE_GAP = 92; // distance between treble and bass staff tops
+  let TOP = 30;
+  let HEIGHT = TOP + STAVE_GAP + 110;
+  // vertical room depends on how far notes go above the treble / below the bass staff
+  function heightFor(song) {
+    let hi = 77, lo = 43;
+    for (const ms of song.measures) {
+      for (const v of ms.R || []) for (const e of v.ev) for (const n of e.n || []) hi = Math.max(hi, n.m);
+      for (const v of ms.L || []) for (const e of v.ev) for (const n of e.n || []) lo = Math.min(lo, n.m);
+    }
+    const step = 5 * 7 / 12; // px per semitone, roughly
+    TOP = Math.round(Math.max(22, (hi - 77) * step + 30));
+    const bottom = Math.round(Math.max(28, (43 - lo) * step + 32));
+    HEIGHT = TOP + STAVE_GAP + 40 + bottom;
+    return HEIGHT;
+  }
+
+  function durGhosts(ql) {
+    // fill a gap of ql quarters with invisible ghost notes
+    const out = [];
+    const table = [[4, 'w', 0], [3, 'h', 1], [2, 'h', 0], [1.5, 'q', 1], [1, 'q', 0], [0.75, '8', 1], [0.5, '8', 0], [0.25, '16', 0], [0.125, '32', 0]];
+    let left = ql;
+    let guard = 0;
+    while (left > 1e-3 && guard++ < 32) {
+      const r = table.find(([v]) => v <= left + 1e-6);
+      if (!r) break;
+      out.push(r); left -= r[0];
+    }
+    return out;
+  }
+
+  function measureWidth(ms) {
+    const onsets = new Set();
+    for (const st of ['R', 'L']) for (const v of ms[st] || []) for (const e of v.ev) onsets.add(Math.round(e.t * 48));
+    return Math.max(110, 30 + onsets.size * 27);
+  }
+
+  function makeNote(e, clef) {
+    const F = VF();
+    const dur = e.d + (e.rest ? 'r' : '');
+    let note;
+    if (e.rest) {
+      note = new F.StaveNote({ keys: [clef === 'treble' ? 'b/4' : 'd/3'], duration: dur, clef, dots: e.dots || 0, align_center: e.d === 'w' });
+    } else {
+      const ns = e.n.slice().sort((a, b) => a.m - b.m);
+      note = new F.StaveNote({ keys: ns.map(n => n.k), duration: dur, clef, dots: e.dots || 0, auto_stem: true });
+      note._ns = ns;
+    }
+    if (e.dots) F.Dot.buildAndAttach([note], { all: true });
+    note._ev = e;
+    return note;
+  }
+
+  function buildVoice(voice, clef, ms, time) {
+    const F = VF();
+    const tickables = [];
+    const real = [];
+    let pos = 0;
+    for (const e of voice.ev) {
+      if (e.t > pos + 1e-3) for (const [, d, dots] of durGhosts(e.t - pos)) {
+        const g = new F.GhostNote({ duration: d, dots });
+        if (dots) F.Dot.buildAndAttach([g], { all: true });
+        tickables.push(g);
+      }
+      const n = makeNote(e, clef);
+      tickables.push(n); real.push(n);
+      pos = Math.max(pos, e.t + e.ql);
+    }
+    const v = new F.Voice({ num_beats: time[0], beat_value: time[1] }).setMode(F.Voice.Mode.SOFT);
+    v.addTickables(tickables);
+    return { v, real, tickables };
+  }
+
+  function beamAndTuplets(real) {
+    const F = VF();
+    const beams = [], tuplets = [];
+    // tuplets: consecutive events with tup, grouped by their summed real length
+    let i = 0;
+    while (i < real.length) {
+      const e = real[i]._ev;
+      if (e.tup) {
+        const [act, norm] = e.tup;
+        const grp = [real[i]]; let sum = e.ql;
+        const target = (e.ql * act); // e.g. three triplet eighths = 1 quarter
+        let j = i + 1;
+        while (j < real.length && real[j]._ev.tup && sum < target - 1e-3) { grp.push(real[j]); sum += real[j]._ev.ql; j++; }
+        try { tuplets.push(new F.Tuplet(grp, { num_notes: act, notes_occupied: norm, bracketed: false, ratioed: false })); } catch (err) { /* skip */ }
+        const beamable = grp.filter(n => !n._ev.rest && ['8', '16', '32'].includes(n._ev.d));
+        if (beamable.length === grp.length && grp.length > 1) { try { beams.push(new F.Beam(grp)); } catch (err) { /* skip */ } }
+        i = j;
+      } else {
+        const run = [];
+        while (i < real.length && !real[i]._ev.tup) { run.push(real[i]); i++; }
+        if (run.length > 1) {
+          try { beams.push(...F.Beam.generateBeams(run, { maintain_stem_directions: false, beam_rests: false })); } catch (err) { /* skip */ }
+        }
+      }
+    }
+    return { beams, tuplets };
+  }
+
+  // Render. Returns layout info with time->x map and note element lookup.
+  function render(container, song, scale) {
+    const F = VF();
+    container.innerHTML = '';
+    const widths = song.measures.map(measureWidth);
+    song._manyTuplets = song.events.filter(e => e.tup).length > 60; // printed editions stop marking every triplet
+    const firstExtra = 110;
+    const totalW = widths.reduce((a, b) => a + b, 0) + firstExtra + 40;
+    const renderer = new F.Renderer(container, F.Renderer.Backends.SVG);
+    renderer.resize(totalW, HEIGHT);
+    const ctx = renderer.getContext();
+    const svg = container.querySelector('svg');
+    svg.setAttribute('viewBox', `0 0 ${totalW} ${HEIGHT}`);
+    svg.setAttribute('width', totalW * scale); svg.setAttribute('height', HEIGHT * scale);
+    svg.style.width = totalW * scale + 'px'; svg.style.height = HEIGHT * scale + 'px';
+    let x = 10;
+    const points = []; // {time, x}
+    const elByEvent = new Map();
+    const measureX = [];
+    song.measures.forEach((ms, mi) => {
+      const w = widths[mi] + (mi === 0 ? firstExtra : 0);
+      const tre = new F.Stave(x, TOP, w);
+      const bas = new F.Stave(x, TOP + STAVE_GAP, w);
+      if (mi === 0) {
+        tre.addClef('treble').addKeySignature(song.key).addTimeSignature(song.time.join('/'));
+        bas.addClef('bass').addKeySignature(song.key).addTimeSignature(song.time.join('/'));
+      }
+      tre.setMeasure(ms.num);
+      tre.setContext(ctx).draw(); bas.setContext(ctx).draw();
+      if (mi === 0) {
+        new F.StaveConnector(tre, bas).setType(F.StaveConnector.type.BRACE).setContext(ctx).draw();
+        new F.StaveConnector(tre, bas).setType(F.StaveConnector.type.SINGLE_LEFT).setContext(ctx).draw();
+      }
+      new F.StaveConnector(tre, bas).setType(F.StaveConnector.type.SINGLE_RIGHT).setContext(ctx).draw();
+      const built = [];
+      const tv = (ms.R || []).map(v => ({ ...buildVoice(v, 'treble', ms, song.time), stave: tre, hand: v.hand }));
+      const bv = (ms.L || []).map(v => ({ ...buildVoice(v, 'bass', ms, song.time), stave: bas, hand: v.hand }));
+      built.push(...tv, ...bv);
+      // stem directions for 2-voice staves
+      for (const group of [tv, bv]) if (group.length > 1) group.forEach((b, k) => b.real.forEach(n => { if (!n._ev.rest) n.setStemDirection(k === 0 ? 1 : -1); }));
+      const fmt = new F.Formatter();
+      try {
+        if (tv.length) { F.Accidental.applyAccidentals(tv.map(b => b.v), song.key); }
+        if (bv.length) { F.Accidental.applyAccidentals(bv.map(b => b.v), song.key); }
+      } catch (err) { /* ignore accidental errors */ }
+      const bt = built.map(b => ({ ...b, ...beamAndTuplets(b.real) }));
+      // finger numbers
+      for (const b of bt) for (const n of b.real) {
+        if (n._ev.rest) continue;
+        n._ns.forEach((nn, idx) => {
+          if (nn.f == null || nn.tie) return;
+          const fg = new F.FretHandFinger(String(nn.f));
+          fg.setPosition(b.hand === 'R' ? F.Modifier.Position.ABOVE : F.Modifier.Position.BELOW);
+          if (b.real.length && n._ns.length > 1) fg.setPosition(F.Modifier.Position.LEFT);
+          try { n.addModifier(fg, idx); } catch (err) { /* ignore */ }
+        });
+      }
+      const voicesAll = bt.map(b => b.v);
+      if (voicesAll.length) {
+        try {
+          if (tv.length) fmt.joinVoices(tv.map(b => b.v));
+          if (bv.length) fmt.joinVoices(bv.map(b => b.v));
+          const startX = Math.max(tre.getNoteStartX(), bas.getNoteStartX());
+          tre.setNoteStartX(startX); bas.setNoteStartX(startX);
+          fmt.format(voicesAll, Math.max(40, w - (startX - x) - 18));
+        } catch (err) { console.warn('format', ms.num, err); }
+      }
+      for (const b of bt) {
+        try { b.v.draw(ctx, b.stave); } catch (err) { console.warn('draw', ms.num, err); }
+        b.beams.forEach(bm => { try { bm.setContext(ctx).draw(); } catch (err) { /* */ } });
+        if (mi < 2 || !song._manyTuplets) b.tuplets.forEach(tp => { try { tp.setContext(ctx).draw(); } catch (err) { /* */ } });
+        for (const n of b.real) {
+          const el = n.getSVGElement && n.getSVGElement();
+          if (el) { el.classList.add('vn'); elByEvent.set(n._ev.id, el); }
+          points.push({ time: ms.start + n._ev.t, x: n.getAbsoluteX() + 6 });
+        }
+      }
+      measureX.push({ start: ms.start, x0: x, x1: x + w });
+      points.push({ time: ms.start, x: Math.max(tre.getNoteStartX(), x + 10) - 4, bar: true });
+      x += w;
+    });
+    // build monotonic time->x map: for each time keep min x among notes at that time
+    const byT = new Map();
+    for (const p of points) {
+      const k = Math.round(p.time * 960);
+      if (!byT.has(k) || (!p.bar && byT.get(k).bar) || (p.bar === byT.get(k).bar && p.x < byT.get(k).x)) byT.set(k, p);
+    }
+    const map = [...byT.values()].sort((a, b) => a.time - b.time);
+    const last = song.measures[song.measures.length - 1];
+    if (last) map.push({ time: last.start + last.len, x: x - 4 });
+    for (let i = 1; i < map.length; i++) if (map[i].x < map[i - 1].x) map[i].x = map[i - 1].x;
+    return {
+      svg, scale, width: totalW * scale, height: HEIGHT * scale, measureX, elByEvent,
+      xAt(time) {
+        let lo = 0, hi = map.length - 1;
+        if (time <= map[0].time) return map[0].x * scale;
+        if (time >= map[hi].time) return map[hi].x * scale;
+        while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (map[mid].time <= time) lo = mid; else hi = mid; }
+        const a = map[lo], b = map[hi];
+        return (a.x + (b.x - a.x) * (time - a.time) / (b.time - a.time)) * scale;
+      },
+      timeAtX(px) {
+        const xx = px / scale;
+        for (let i = 1; i < map.length; i++) if (map[i].x >= xx) return map[i - 1].time;
+        return map[map.length - 1].time;
+      },
+    };
+  }
+
+  return { render, heightFor };
+})();
+
+
+// Main app: library, player engine (wait / tempo modes), keyboard, hand hints.
+(() => {
+  const $ = id => document.getElementById(id);
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem('etude:' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem('etude:' + k, JSON.stringify(v)); return true; } catch (e) { return false; } },
+  };
+  const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+  // ---------------- Library ----------------
+  const builtIn = window.SONGS || [];
+  let imported = store.get('imported', []);
+
+  function groupSongs() {
+    const groups = new Map();
+    const add = (s, builtin) => {
+      const base = s.id.replace(/-(easy|advanced)$/, '');
+      if (!groups.has(base)) groups.set(base, { base, title: s.title, composer: s.composer, levels: {}, builtin });
+      groups.get(base).levels[s.level] = s;
+    };
+    builtIn.forEach(s => add(s, true));
+    imported.forEach(s => add(s, false));
+    return [...groups.values()];
+  }
+
+  function renderLibrary() {
+    const list = $('libList');
+    list.innerHTML = '';
+    for (const g of groupSongs()) {
+      const card = document.createElement('div');
+      card.className = 'card';
+      const h = document.createElement('h3'); h.textContent = g.title; card.appendChild(h);
+      const by = document.createElement('div'); by.className = 'by'; by.textContent = g.composer || ''; card.appendChild(by);
+      const row = document.createElement('div'); row.className = 'row';
+      for (const lvl of ['easy', 'advanced']) {
+        const s = g.levels[lvl]; if (!s) continue;
+        const b = document.createElement('button'); b.className = 'lvl';
+        const bars = s.measures.length;
+        b.innerHTML = `${lvl === 'easy' ? 'Easy' : 'Advanced'}<small>${bars} bars · ${Math.round(s.bpm)} bpm</small>`;
+        b.onclick = () => openSong(s);
+        row.appendChild(b);
+      }
+      if (!g.builtin) {
+        const del = document.createElement('button'); del.className = 'del'; del.textContent = 'Remove';
+        del.onclick = () => { imported = imported.filter(s => !s.id.startsWith(g.base)); store.set('imported', imported); renderLibrary(); };
+        row.appendChild(del);
+      }
+      card.appendChild(row);
+      list.appendChild(card);
+    }
+  }
+
+  $('importBtn').onclick = () => $('importFile').click();
+  $('importFile').onchange = async e => {
+    const file = e.target.files[0]; e.target.value = '';
+    if (!file) return;
+    try {
+      const name = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
+      let song;
+      if (/\.mxl$/i.test(file.name)) throw new Error('Compressed .mxl is not supported yet. In MuseScore use File > Export > MusicXML and pick "uncompressed (.musicxml)".');
+      if (/\.(xml|musicxml)$/i.test(file.name)) song = Song.fromMusicXml(await file.text(), name);
+      else song = Song.fromMidi(await file.arrayBuffer(), name);
+      song.id = song.id + '-advanced';
+      const easy = Song.makeEasy(song);
+      imported.push(song, easy);
+      if (!store.set('imported', imported)) alertMsg('Imported, but this browser will not keep it after closing.');
+      renderLibrary();
+      openSong(song);
+    } catch (err) {
+      showToast(err.message || String(err), 4000, true);
+    }
+  };
+
+  // ---------------- Connection UI ----------------
+  function updateConn(devs) {
+    const on = devs.length > 0;
+    for (const d of [$('libDot'), $('barDot')]) d.classList.toggle('on', on);
+    $('libConn').textContent = on ? devs.map(d => d.name).join(', ') : 'No piano connected';
+    $('connBtn').title = on ? 'Connected: ' + devs.map(d => d.name).join(', ') : 'Connect piano';
+    const ul = $('devList'); ul.innerHTML = '';
+    for (const d of devs) { const li = document.createElement('li'); li.textContent = '● ' + d.name + (d.kind === 'ble' ? ' (Bluetooth)' : ''); ul.appendChild(li); }
+  }
+  Input.onStatus(updateConn);
+  Input.autoconnect();
+  const openConnect = () => { $('connErr').classList.add('hidden'); $('connectSheet').classList.remove('hidden'); };
+  $('libConnect').onclick = openConnect;
+  $('connBtn').onclick = openConnect;
+  $('closeConnect').onclick = () => $('connectSheet').classList.add('hidden');
+  const connErr = msg => { const el = $('connErr'); el.textContent = msg; el.classList.remove('hidden'); };
+  $('bleBtn').onclick = async () => {
+    Synth.ensure();
+    try { const n = await Input.connectBle(); showToast('Connected to ' + (n || 'Bluetooth MIDI')); $('connectSheet').classList.add('hidden'); }
+    catch (err) { if (err && err.name === 'NotFoundError') return; connErr(err.message || String(err)); }
+  };
+  $('webMidiBtn').onclick = async () => {
+    Synth.ensure();
+    try {
+      const n = await Input.connectWebMidi();
+      if (n) { showToast('MIDI connected'); $('connectSheet').classList.add('hidden'); }
+      else connErr('No MIDI devices found. Plug the USB cable in (or pair the adapter) and try again.');
+    } catch (err) { connErr((err && err.message) || 'MIDI access was blocked.'); }
+  };
+
+  // ---------------- Player state ----------------
+  const opts = store.get('opts', { accomp: true, guide: false, echo: false, metro: false, labels: true, mode: 'wait', hands: 'B' });
+  let song = null, layout = null, stepsArr = [], keyEls = new Map(), kbRange = [48, 72];
+  let mode = opts.mode, hands = opts.hands;
+  let playing = false, pos = 0; // pos in quarters
+  let stepIdx = 0, satisfied = new Set();
+  let lastFrame = 0, raf = 0;
+  let stats = { hit: 0, wrong: 0, missed: 0 };
+  const held = new Set();
+  let tempoNotes = [], tempoIdx = 0, autoIdx = 0, metroBeat = 0;
+
+  function saveOpts() { Object.assign(opts, { mode, hands }); store.set('opts', opts); }
+
+  function openSong(s) {
+    song = Song.prepare(JSON.parse(JSON.stringify(s)));
+    $('library').classList.add('hidden');
+    $('player').classList.remove('hidden');
+    $('songTitle').textContent = `${song.title} · ${song.level === 'easy' ? 'Easy' : 'Advanced'}`;
+    setSeg('modeSeg', 'mode', mode); setSeg('handSeg', 'hands', hands);
+    layoutAll();
+    reset();
+    if (!Input.devices().length) showToast('Tap the dot (top right) to connect your piano', 3500);
+  }
+
+  function layoutAll() {
+    if (!song) return;
+    buildKeyboard();
+    const wrap = $('scoreWrap');
+    const h = wrap.clientHeight || 220;
+    const scale = Math.max(0.45, Math.min(1.15, (h - 4) / Score.heightFor(song)));
+    layout = Score.render($('score'), song, scale);
+    $('score').style.width = layout.width + 'px';
+    let cur = document.getElementById('cursor');
+    if (!cur) { cur = document.createElement('div'); cur.id = 'cursor'; }
+    $('score').appendChild(cur);
+    drawHands();
+    refreshVisuals(true);
+    paintScoreStates();
+  }
+
+  // ---------------- Keyboard ----------------
+  function buildKeyboard() {
+    const kb = $('keyboard');
+    kb.innerHTML = ''; keyEls.clear();
+    let [lo, hi] = song ? song.range : [48, 72];
+    lo = Math.min(lo, 60) - 2; hi = Math.max(hi, 60) + 2;
+    while (Song.isBlack(lo)) lo--; while (Song.isBlack(hi)) hi++;
+    // at least 2 octaves
+    while (hi - lo < 24) { lo -= 1; hi += 1; while (Song.isBlack(lo)) lo--; while (Song.isBlack(hi)) hi++; }
+    kbRange = [lo, hi];
+    const whites = []; for (let m = lo; m <= hi; m++) if (!Song.isBlack(m)) whites.push(m);
+    const ww = 100 / whites.length;
+    let wi = 0;
+    for (let m = lo; m <= hi; m++) {
+      const el = document.createElement('div');
+      el.dataset.m = m;
+      if (!Song.isBlack(m)) {
+        el.className = 'key w';
+        el.style.left = (wi * ww) + '%'; el.style.width = ww + '%';
+        if (opts.labels && m % 12 === 0) { const l = document.createElement('span'); l.className = 'lab'; l.textContent = 'C' + (m / 12 - 1); el.appendChild(l); }
+        el._cx = (wi + 0.5) * ww;
+        wi++;
+      } else {
+        el.className = 'key b';
+        const bw = ww * 0.62;
+        el.style.left = (wi * ww - bw / 2) + '%'; el.style.width = bw + '%';
+        el._cx = wi * ww;
+      }
+      kb.appendChild(el); keyEls.set(m, el);
+    }
+    // touch / mouse
+    const active = new Map();
+    const keyAt = (x, y) => { const el = document.elementFromPoint(x, y); return el && el.dataset && el.dataset.m ? +el.dataset.m : null; };
+    kb.onpointerdown = e => { Synth.ensure(); const m = keyAt(e.clientX, e.clientY); if (m == null) return; kb.setPointerCapture(e.pointerId); active.set(e.pointerId, m); Input.emit('on', m, 0.7); };
+    kb.onpointermove = e => {
+      if (!active.has(e.pointerId)) return;
+      const m = keyAt(e.clientX, e.clientY); const prev = active.get(e.pointerId);
+      if (m != null && m !== prev) { Input.emit('off', prev, 0); Input.emit('on', m, 0.7); active.set(e.pointerId, m); }
+    };
+    const up = e => { if (!active.has(e.pointerId)) return; Input.emit('off', active.get(e.pointerId), 0); active.delete(e.pointerId); };
+    kb.onpointerup = up; kb.onpointercancel = up;
+  }
+
+  function flashKey(m, cls, ms = 380) {
+    const el = keyEls.get(m); if (!el) return;
+    el.classList.remove('hit', 'miss'); void el.offsetWidth; el.classList.add(cls);
+    clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove(cls), ms);
+  }
+  function autoKey(m, ms) {
+    const el = keyEls.get(m); if (!el) return;
+    el.classList.add('auto'); clearTimeout(el._a); el._a = setTimeout(() => el.classList.remove('auto'), ms);
+  }
+
+  // ---------------- Hands ----------------
+  function handSvg(side) {
+    // Simple stylised hand, palm down, seen from above. Fingers numbered 1 (thumb) to 5 (little).
+    const L = side === 'L';
+    const fingers = [ // x, top y, height, width  (for right hand, thumb on the left)
+      [10, 46, 26, 11], [24, 14, 44, 11], [38, 8, 50, 11], [52, 14, 44, 11], [65, 26, 32, 10],
+    ];
+    let s = `<svg viewBox="0 0 80 96" class="hsvg">`;
+    s += `<g transform="${L ? 'translate(80,0) scale(-1,1)' : ''}">`;
+    s += `<path d="M20 56 Q18 92 40 92 Q66 92 74 60 L74 56 Z" fill="var(--line)" stroke="var(--muted)" stroke-width="1.2"/>`;
+    fingers.forEach(([x, y, h, w], i) => {
+      const rot = i === 0 ? `rotate(-28 ${x + w / 2} ${y + h})` : '';
+      s += `<g transform="${rot}"><rect class="fg" data-f="${i + 1}" x="${x}" y="${y}" width="${w}" height="${h + 6}" rx="${w / 2}" fill="var(--panel)" stroke="var(--muted)" stroke-width="1.2"/></g>`;
+    });
+    s += `</g>`;
+    fingers.forEach(([x, y, h, w], i) => {
+      let cx = x + w / 2, cy = y + 10;
+      if (i === 0) { // rotate label point with the thumb (-28deg around its base)
+        const ox = x + w / 2, oy = y + h, a = -28 * Math.PI / 180, dx = cx - ox, dy = cy - oy;
+        cx = ox + dx * Math.cos(a) - dy * Math.sin(a); cy = oy + dx * Math.sin(a) + dy * Math.cos(a);
+      }
+      cy += 3;
+      if (L) cx = 80 - cx;
+      s += `<text x="${cx}" y="${cy}" text-anchor="middle" font-size="9" font-weight="700" fill="var(--muted)" class="fn" data-f="${i + 1}">${i + 1}</text>`;
+    });
+    return s + '</svg>';
+  }
+  function drawHands() {
+    $('handL').innerHTML = handSvg('L') + '<div class="lbl">Left</div>';
+    $('handR').innerHTML = handSvg('R') + '<div class="lbl">Right</div>';
+  }
+  function setHandFingers(side, fingers) {
+    const root = $(side === 'L' ? 'handL' : 'handR');
+    const color = side === 'L' ? 'var(--lh)' : 'var(--rh)';
+    root.querySelectorAll('.fg').forEach(r => { const on = fingers.has(+r.dataset.f); r.setAttribute('fill', on ? color : 'var(--panel)'); });
+    root.querySelectorAll('.fn').forEach(t => { const on = fingers.has(+t.dataset.f); t.setAttribute('fill', on ? '#fff' : 'var(--muted)'); });
+    root.style.opacity = (hands === 'B' || hands === side) ? 1 : 0.35;
+  }
+
+  // ---------------- Hint markers on keys ----------------
+  function upcomingNotes() {
+    // returns [{note, soon:boolean}] for the current target and the next one
+    const res = [];
+    if (mode === 'wait') {
+      const cur = stepsArr[stepIdx]; if (cur) cur.notes.forEach(n => { if (!satisfied.has(n.i)) res.push({ n, soon: false }); });
+      const nx = stepsArr[stepIdx + 1]; if (nx) nx.notes.forEach(n => res.push({ n, soon: true }));
+    } else {
+      const beatsAhead = 1.0;
+      for (const s of stepsArr) {
+        if (s.time + 0.05 < pos) continue;
+        if (s.time > pos + beatsAhead * 2) break;
+        const soon = s.time > pos + 0.5;
+        s.notes.forEach(n => res.push({ n, soon }));
+        if (res.length > 10) break;
+      }
+    }
+    return res;
+  }
+  function drawMarkers() {
+    const kb = $('keyboard');
+    kb.querySelectorAll('.mark').forEach(m => m.remove());
+    const fL = new Set(), fR = new Set();
+    const seen = new Set();
+    for (const { n, soon } of upcomingNotes()) {
+      const key = n.midi + (soon ? 's' : '');
+      if (seen.has(n.midi)) continue; seen.add(n.midi);
+      const el = keyEls.get(n.midi); if (!el) continue;
+      const mk = document.createElement('div');
+      mk.className = 'mark ' + n.hand + (soon ? ' soon' : '');
+      mk.textContent = n.finger || ''; mk.dataset.m = n.midi;
+      mk.style.left = el._cx + '%';
+      mk.style.top = Song.isBlack(n.midi) ? 'calc(62% - 26px)' : 'calc(100% - 28px)';
+      kb.appendChild(mk);
+      if (!soon && n.finger) (n.hand === 'L' ? fL : fR).add(n.finger);
+    }
+    setHandFingers('L', fL); setHandFingers('R', fR);
+  }
+
+  // ---------------- Score visuals ----------------
+  function paintScoreStates() {
+    if (!layout) return;
+    for (const [id, el] of layout.elByEvent) {
+      const ev = song.events[id];
+      el.classList.remove('vn-hit', 'vn-miss', 'vn-cur', 'vn-dim');
+      if (ev._state) el.classList.add('vn-' + ev._state);
+      if (hands !== 'B' && ev.hand !== hands && !ev.rest) el.classList.add('vn-dim');
+    }
+  }
+  function markEvent(ev, state) {
+    if (ev._state === 'miss' && state === 'hit') return;
+    ev._state = state;
+    const el = layout && layout.elByEvent.get(ev.id);
+    if (el) { el.classList.remove('vn-hit', 'vn-miss', 'vn-cur'); el.classList.add('vn-' + state); }
+  }
+  function refreshVisuals(jump) {
+    if (!layout) return;
+    const x = layout.xAt(pos);
+    const cur = $('cursor'); cur.style.left = x + 'px';
+    const wrap = $('scoreWrap');
+    const target = Math.max(0, x - wrap.clientWidth * 0.3);
+    if (jump || Math.abs(wrap.scrollLeft - target) > wrap.clientWidth * 0.6) wrap.scrollLeft = target;
+    else if (playing || mode === 'wait') wrap.scrollLeft += (target - wrap.scrollLeft) * 0.25;
+    drawMarkers();
+    updateStat();
+  }
+  function updateStat() {
+    const total = stats.hit + stats.wrong + stats.missed;
+    const acc = total ? Math.round(100 * stats.hit / total) : 100;
+    const ms = song ? song.measures.find(m => pos >= m.start - 1e-6 && pos < m.start + m.len) : null;
+    $('stat').innerHTML = `Bar <b>${ms ? ms.num : '–'}</b> · <b>${stats.hit}</b> right · <b>${stats.wrong + stats.missed}</b> wrong/missed · <b>${acc}%</b>`;
+  }
+
+  // ---------------- Engine ----------------
+  function reset(toPos = null) {
+    stop();
+    stepsArr = Song.steps(song, hands);
+    if (toPos == null) { pos = stepsArr.length ? Math.min(0, stepsArr[0].time) : 0; stats = { hit: 0, wrong: 0, missed: 0 }; song.events.forEach(e => delete e._state); }
+    else pos = toPos;
+    stepIdx = stepsArr.findIndex(s => s.time >= pos - 1e-6); if (stepIdx < 0) stepIdx = stepsArr.length;
+    if (mode === 'wait' && stepsArr[stepIdx]) pos = stepsArr[stepIdx].time;
+    satisfied = new Set();
+    paintScoreStates();
+    refreshVisuals(true);
+  }
+
+  function bpmNow() { return song.bpm * (mode === 'wait' ? 1 : +mode); }
+
+  function start() {
+    if (!song) return;
+    Synth.ensure();
+    if (mode !== 'wait') {
+      if (pos >= song.total - 1e-6) reset();
+      // count-in of one bar, then run
+      const beatQ = 4 / song.time[1];
+      // count-in: at least two clicks and about 2.5 seconds
+      const clickQ = beatQ > 1 ? 1 : beatQ;
+      const leadQ = clickQ * Math.max(2, Math.ceil(2.5 / (clickQ * secPerQ())));
+      countClickQ = clickQ;
+      tempoNotes = song.notes;
+      tempoIdx = tempoNotes.findIndex(n => n.time >= pos - 1e-6); if (tempoIdx < 0) tempoIdx = tempoNotes.length;
+      autoIdx = tempoIdx;
+      stepIdx = stepsArr.findIndex(s => s.time >= pos - 1e-6); if (stepIdx < 0) stepIdx = stepsArr.length;
+      const startPos = pos;
+      pos = startPos - leadQ;
+      metroBeat = Math.floor(pos / beatQ); countBeat = Math.round(pos / clickQ);
+      countInUntil = startPos;
+    }
+    playing = true; setPlayIcon();
+    lastFrame = performance.now();
+    cancelAnimationFrame(raf); raf = requestAnimationFrame(tick);
+    if (mode === 'wait') playAutoAtStep();
+  }
+  let countInUntil = -1e9, countClickQ = 1, countBeat = 0;
+  function stop() {
+    playing = false; setPlayIcon(); cancelAnimationFrame(raf);
+    if (mode !== 'wait' && pos < countInUntil) pos = countInUntil;
+  }
+  function setPlayIcon() {
+    $('playBtn').innerHTML = playing ? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>' : '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+  }
+
+  const secPerQ = () => 60 / bpmNow();
+  function tick(now) {
+    if (!playing) return;
+    const dt = Math.min(0.1, (now - lastFrame) / 1000); lastFrame = now;
+    if (mode === 'wait') {
+      // glide cursor towards current step
+      const target = stepsArr[stepIdx] ? stepsArr[stepIdx].time : song.total;
+      pos += (target - pos) * Math.min(1, dt * 12);
+      if (Math.abs(target - pos) < 1e-3) pos = target;
+    } else {
+      const prev = pos;
+      pos += dt / secPerQ();
+      // metronome / count-in clicks
+      const beatQ = 4 / song.time[1];
+      while (countBeat * countClickQ < countInUntil - 1e-6 && countBeat * countClickQ <= pos) {
+        Synth.click(countBeat * countClickQ >= countInUntil - countClickQ - 1e-6); countBeat++;
+      }
+      while ((metroBeat + 1) * beatQ <= pos) {
+        metroBeat++;
+        if (opts.metro && metroBeat * beatQ >= countInUntil - 1e-6) Synth.click(((metroBeat % song.time[0]) + song.time[0]) % song.time[0] === 0);
+      }
+      // auto-play accompaniment / guide
+      while (autoIdx < tempoNotes.length && tempoNotes[autoIdx].time <= pos) {
+        const n = tempoNotes[autoIdx++];
+        const mine = hands === 'B' || n.hand === hands;
+        const durS = n.dur * secPerQ();
+        if ((!mine && opts.accomp) || (mine && opts.guide)) { Synth.note(n.midi, durS, mine ? 0.45 : 0.6); }
+        if (!mine) { autoKey(n.midi, Math.max(120, durS * 1000 * 0.9)); markEvent(n.ev, 'hit'); }
+      }
+      // missed notes: steps whose window passed
+      const win = Math.max(0.35, 0.3 / secPerQ()); // quarters
+      while (stepIdx < stepsArr.length && stepsArr[stepIdx].time < pos - win) {
+        for (const n of stepsArr[stepIdx].notes) if (!n._hit) { stats.missed++; markEvent(n.ev, 'miss'); }
+        stepIdx++;
+      }
+      if (pos >= song.total) { pos = song.total; finish(); return; }
+      void prev;
+    }
+    refreshVisuals(false);
+    raf = requestAnimationFrame(tick);
+  }
+
+  function playAutoAtStep() {
+    // In wait mode, sound the other hand's notes that sit at the current step time.
+    const s = stepsArr[stepIdx]; if (!s) return;
+    if (hands === 'B') return;
+    for (const n of song.notes) {
+      if (Math.abs(n.time - s.time) > 1e-4 || n.hand === hands) continue;
+      if (opts.accomp) Synth.note(n.midi, n.dur * 60 / song.bpm, 0.55);
+      autoKey(n.midi, 400); markEvent(n.ev, 'hit');
+    }
+  }
+  function autoBetween(t0, t1) {
+    // wait mode: play other-hand notes strictly between steps (e.g. LH moves while RH holds)
+    if (hands === 'B') return;
+    for (const n of song.notes) {
+      if (n.hand === hands || n.time <= t0 + 1e-4 || n.time >= t1 - 1e-4) continue;
+      const delay = (n.time - t0) * 60 / song.bpm;
+      setTimeout(() => { if (opts.accomp) Synth.note(n.midi, n.dur * 60 / song.bpm, 0.55); autoKey(n.midi, 300); markEvent(n.ev, 'hit'); }, delay * 1000);
+    }
+  }
+
+  function finish() {
+    playing = false; setPlayIcon(); cancelAnimationFrame(raf);
+    refreshVisuals(false);
+    const total = stats.hit + stats.wrong + stats.missed;
+    const acc = total ? Math.round(100 * stats.hit / total) : 100;
+    $('doneText').textContent = `${stats.hit} notes right, ${stats.wrong} wrong, ${stats.missed} missed. Accuracy ${acc}%.`;
+    $('doneSheet').classList.remove('hidden');
+  }
+
+  // ---------------- Input handling ----------------
+  Input.on((type, m, vel) => {
+    const el = keyEls.get(m);
+    if (type === 'off') { held.delete(m); if (el) el.classList.remove('pressed'); return; }
+    held.add(m);
+    if (el) el.classList.add('pressed');
+    if (opts.echo) Synth.note(m, 0.8, Math.max(0.3, vel));
+    if (!song || $('player').classList.contains('hidden')) return;
+    if (mode === 'wait') onWaitPress(m);
+    else onTempoPress(m);
+    updateStat();
+  });
+
+  function onWaitPress(m) {
+    if (!playing) { start(); }
+    const s = stepsArr[stepIdx];
+    if (!s) return;
+    const match = s.notes.filter(n => n.midi === m && !satisfied.has(n.i));
+    if (match.length) {
+      match.forEach(n => { satisfied.add(n.i); markEvent(n.ev, 'hit'); });
+      stats.hit++;
+      flashKey(m, 'hit');
+      if (s.notes.every(n => satisfied.has(n.i))) advanceWait();
+      else drawMarkers();
+    } else if (s.notes.some(n => n.midi === m)) {
+      flashKey(m, 'hit'); // repeated press of a satisfied note
+    } else {
+      stats.wrong++;
+      flashKey(m, 'miss', 500);
+      s.notes.forEach(n => { if (!satisfied.has(n.i) && n.ev._state !== 'hit') markEvent(n.ev, 'miss'); });
+    }
+  }
+  function advanceWait() {
+    const t0 = stepsArr[stepIdx].time;
+    stepIdx++; satisfied = new Set();
+    const t1 = stepsArr[stepIdx] ? stepsArr[stepIdx].time : song.total;
+    autoBetween(t0, t1);
+    if (stepIdx >= stepsArr.length) { pos = song.total; setTimeout(finish, 300); return; }
+    playAutoAtStep();
+    drawMarkers();
+  }
+  function onTempoPress(m) {
+    if (!playing) return flashKey(m, stepsArr.some(s => Math.abs(s.time - pos) < 0.5 && s.notes.some(n => n.midi === m)) ? 'hit' : 'miss');
+    const win = Math.max(0.35, 0.3 / secPerQ());
+    let best = null, bd = 1e9;
+    for (let i = Math.max(0, stepIdx - 2); i < stepsArr.length && stepsArr[i].time <= pos + win; i++) {
+      for (const n of stepsArr[i].notes) {
+        if (n._hit || n.midi !== m) continue;
+        const d = Math.abs(n.time - pos); if (d <= win && d < bd) { bd = d; best = n; }
+      }
+    }
+    if (best) { best._hit = true; stats.hit++; markEvent(best.ev, 'hit'); flashKey(m, 'hit'); }
+    else { stats.wrong++; flashKey(m, 'miss', 500); }
+  }
+
+  // ---------------- Controls ----------------
+  function setSeg(id, attr, val) { $(id).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset[attr] === String(val))); }
+  $('modeSeg').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    mode = b.dataset.mode; setSeg('modeSeg', 'mode', mode); saveOpts();
+    song.notes.forEach(n => delete n._hit);
+    reset(currentBarStart());
+    showToast(mode === 'wait' ? 'Wait mode: play the marked keys and the music waits for you' : `${mode === '1' ? 'Original tempo' : 'Half speed'}: press play, one bar count-in`);
+  };
+  $('handSeg').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    hands = b.dataset.hands; setSeg('handSeg', 'hands', hands); saveOpts();
+    reset(currentBarStart());
+  };
+  function currentBarStart() {
+    if (!song) return 0;
+    const ms = song.measures.find(m => pos >= m.start - 1e-6 && pos < m.start + m.len - 1e-6);
+    return ms ? ms.start : 0;
+  }
+  $('playBtn').onclick = () => { if (playing) stop(); else start(); };
+  $('restartBtn').onclick = () => { song.notes.forEach(n => delete n._hit); reset(); };
+  $('backBtn').onclick = () => { stop(); $('player').classList.add('hidden'); $('library').classList.remove('hidden'); song = null; };
+  $('scoreWrap').addEventListener('click', e => {
+    if (!layout || playing) return;
+    const r = $('score').getBoundingClientRect();
+    const t = layout.timeAtX(e.clientX - r.left);
+    const ms = song.measures.find(m => t >= m.start - 1e-6 && t < m.start + m.len);
+    song.notes.forEach(n => delete n._hit);
+    reset(ms ? ms.start : t);
+  });
+  window.addEventListener('keydown', e => { if (e.code === 'Space' && song && !$('player').classList.contains('hidden')) { e.preventDefault(); $('playBtn').click(); } });
+
+  // sound sheet
+  const optMap = { optAccomp: 'accomp', optGuide: 'guide', optEcho: 'echo', optMetro: 'metro', optLabels: 'labels' };
+  for (const [id, k] of Object.entries(optMap)) {
+    $(id).checked = !!opts[k];
+    $(id).onchange = () => { opts[k] = $(id).checked; saveOpts(); if (k === 'labels' && song) buildKeyboard(), drawMarkers(); };
+  }
+  $('soundBtn').onclick = () => $('soundSheet').classList.remove('hidden');
+  $('closeSound').onclick = () => $('soundSheet').classList.add('hidden');
+  $('doneAgain').onclick = () => { $('doneSheet').classList.add('hidden'); song.notes.forEach(n => delete n._hit); reset(); };
+  $('doneLib').onclick = () => { $('doneSheet').classList.add('hidden'); $('backBtn').click(); };
+  for (const sh of document.querySelectorAll('.sheet')) sh.addEventListener('click', e => { if (e.target === sh) sh.classList.add('hidden'); });
+
+  // toast
+  let toastT = 0;
+  function showToast(text, ms = 2200, err) {
+    const el = $('msg');
+    if ($('player').classList.contains('hidden')) { // library: reuse connect status area
+      const lc = $('libConn'); const old = lc.textContent; lc.textContent = text; lc.style.color = err ? 'var(--bad)' : '';
+      clearTimeout(toastT); toastT = setTimeout(() => { lc.style.color = ''; updateConn(Input.devices()); }, ms); return;
+    }
+    el.textContent = text; el.style.opacity = 1;
+    clearTimeout(toastT); toastT = setTimeout(() => (el.style.opacity = 0), ms);
+  }
+  const alertMsg = t => showToast(t, 4000, true);
+
+  let rt = 0;
+  window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (song) { layoutAll(); } }, 200); });
+
+  // score note state styles
+  const st = document.createElement('style');
+  st.textContent = `.vn-hit path,.vn-hit rect{fill:var(--ok);stroke:var(--ok)}.vn-miss path,.vn-miss rect{fill:var(--bad);stroke:var(--bad)}.vn-dim{opacity:.35}`;
+  document.head.appendChild(st);
+
+  // test hooks
+  window.__etude = { openSong: s => openSong(s), state: () => ({ pos, stepIdx, stats: { ...stats }, mode, hands, playing, steps: stepsArr.length }), builtIn, steps: () => stepsArr };
+
+  renderLibrary();
+
+  if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.__noSW) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+})();
+
+</script>
+</body>
+</html>

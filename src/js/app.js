@@ -1,0 +1,557 @@
+// Main app: library, player engine (wait / tempo modes), keyboard, hand hints.
+(() => {
+  const $ = id => document.getElementById(id);
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem('etude:' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem('etude:' + k, JSON.stringify(v)); return true; } catch (e) { return false; } },
+  };
+  const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+  // ---------------- Library ----------------
+  const builtIn = window.SONGS || [];
+  let imported = store.get('imported', []);
+
+  function groupSongs() {
+    const groups = new Map();
+    const add = (s, builtin) => {
+      const base = s.id.replace(/-(easy|advanced)$/, '');
+      if (!groups.has(base)) groups.set(base, { base, title: s.title, composer: s.composer, levels: {}, builtin });
+      groups.get(base).levels[s.level] = s;
+    };
+    builtIn.forEach(s => add(s, true));
+    imported.forEach(s => add(s, false));
+    return [...groups.values()];
+  }
+
+  function renderLibrary() {
+    const list = $('libList');
+    list.innerHTML = '';
+    for (const g of groupSongs()) {
+      const card = document.createElement('div');
+      card.className = 'card';
+      const h = document.createElement('h3'); h.textContent = g.title; card.appendChild(h);
+      const by = document.createElement('div'); by.className = 'by'; by.textContent = g.composer || ''; card.appendChild(by);
+      const row = document.createElement('div'); row.className = 'row';
+      for (const lvl of ['easy', 'advanced']) {
+        const s = g.levels[lvl]; if (!s) continue;
+        const b = document.createElement('button'); b.className = 'lvl';
+        const bars = s.measures.length;
+        b.innerHTML = `${lvl === 'easy' ? 'Easy' : 'Advanced'}<small>${bars} bars · ${Math.round(s.bpm)} bpm</small>`;
+        b.onclick = () => openSong(s);
+        row.appendChild(b);
+      }
+      if (!g.builtin) {
+        const del = document.createElement('button'); del.className = 'del'; del.textContent = 'Remove';
+        del.onclick = () => { imported = imported.filter(s => !s.id.startsWith(g.base)); store.set('imported', imported); renderLibrary(); };
+        row.appendChild(del);
+      }
+      card.appendChild(row);
+      list.appendChild(card);
+    }
+  }
+
+  $('importBtn').onclick = () => $('importFile').click();
+  $('importFile').onchange = async e => {
+    const file = e.target.files[0]; e.target.value = '';
+    if (!file) return;
+    try {
+      const name = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
+      let song;
+      if (/\.mxl$/i.test(file.name)) throw new Error('Compressed .mxl is not supported yet. In MuseScore use File > Export > MusicXML and pick "uncompressed (.musicxml)".');
+      if (/\.(xml|musicxml)$/i.test(file.name)) song = Song.fromMusicXml(await file.text(), name);
+      else song = Song.fromMidi(await file.arrayBuffer(), name);
+      song.id = song.id + '-advanced';
+      const easy = Song.makeEasy(song);
+      imported.push(song, easy);
+      if (!store.set('imported', imported)) alertMsg('Imported, but this browser will not keep it after closing.');
+      renderLibrary();
+      openSong(song);
+    } catch (err) {
+      showToast(err.message || String(err), 4000, true);
+    }
+  };
+
+  // ---------------- Connection UI ----------------
+  function updateConn(devs) {
+    const on = devs.length > 0;
+    for (const d of [$('libDot'), $('barDot')]) d.classList.toggle('on', on);
+    $('libConn').textContent = on ? devs.map(d => d.name).join(', ') : 'No piano connected';
+    $('connBtn').title = on ? 'Connected: ' + devs.map(d => d.name).join(', ') : 'Connect piano';
+    const ul = $('devList'); ul.innerHTML = '';
+    for (const d of devs) { const li = document.createElement('li'); li.textContent = '● ' + d.name + (d.kind === 'ble' ? ' (Bluetooth)' : ''); ul.appendChild(li); }
+  }
+  Input.onStatus(updateConn);
+  Input.autoconnect();
+  const openConnect = () => { $('connErr').classList.add('hidden'); $('connectSheet').classList.remove('hidden'); };
+  $('libConnect').onclick = openConnect;
+  $('connBtn').onclick = openConnect;
+  $('closeConnect').onclick = () => $('connectSheet').classList.add('hidden');
+  const connErr = msg => { const el = $('connErr'); el.textContent = msg; el.classList.remove('hidden'); };
+  $('bleBtn').onclick = async () => {
+    Synth.ensure();
+    try { const n = await Input.connectBle(); showToast('Connected to ' + (n || 'Bluetooth MIDI')); $('connectSheet').classList.add('hidden'); }
+    catch (err) { if (err && err.name === 'NotFoundError') return; connErr(err.message || String(err)); }
+  };
+  $('webMidiBtn').onclick = async () => {
+    Synth.ensure();
+    try {
+      const n = await Input.connectWebMidi();
+      if (n) { showToast('MIDI connected'); $('connectSheet').classList.add('hidden'); }
+      else connErr('No MIDI devices found. Plug the USB cable in (or pair the adapter) and try again.');
+    } catch (err) { connErr((err && err.message) || 'MIDI access was blocked.'); }
+  };
+
+  // ---------------- Player state ----------------
+  const opts = store.get('opts', { accomp: true, guide: false, echo: false, metro: false, labels: true, mode: 'wait', hands: 'B' });
+  let song = null, layout = null, stepsArr = [], keyEls = new Map(), kbRange = [48, 72];
+  let mode = opts.mode, hands = opts.hands;
+  let playing = false, pos = 0; // pos in quarters
+  let stepIdx = 0, satisfied = new Set();
+  let lastFrame = 0, raf = 0;
+  let stats = { hit: 0, wrong: 0, missed: 0 };
+  const held = new Set();
+  let tempoNotes = [], tempoIdx = 0, autoIdx = 0, metroBeat = 0;
+
+  function saveOpts() { Object.assign(opts, { mode, hands }); store.set('opts', opts); }
+
+  function openSong(s) {
+    song = Song.prepare(JSON.parse(JSON.stringify(s)));
+    $('library').classList.add('hidden');
+    $('player').classList.remove('hidden');
+    $('songTitle').textContent = `${song.title} · ${song.level === 'easy' ? 'Easy' : 'Advanced'}`;
+    setSeg('modeSeg', 'mode', mode); setSeg('handSeg', 'hands', hands);
+    layoutAll();
+    reset();
+    if (!Input.devices().length) showToast('Tap the dot (top right) to connect your piano', 3500);
+  }
+
+  function layoutAll() {
+    if (!song) return;
+    buildKeyboard();
+    const wrap = $('scoreWrap');
+    const h = wrap.clientHeight || 220;
+    const scale = Math.max(0.45, Math.min(1.15, (h - 4) / Score.heightFor(song)));
+    layout = Score.render($('score'), song, scale);
+    $('score').style.width = layout.width + 'px';
+    let cur = document.getElementById('cursor');
+    if (!cur) { cur = document.createElement('div'); cur.id = 'cursor'; }
+    $('score').appendChild(cur);
+    drawHands();
+    refreshVisuals(true);
+    paintScoreStates();
+  }
+
+  // ---------------- Keyboard ----------------
+  function buildKeyboard() {
+    const kb = $('keyboard');
+    kb.innerHTML = ''; keyEls.clear();
+    let [lo, hi] = song ? song.range : [48, 72];
+    lo = Math.min(lo, 60) - 2; hi = Math.max(hi, 60) + 2;
+    while (Song.isBlack(lo)) lo--; while (Song.isBlack(hi)) hi++;
+    // at least 2 octaves
+    while (hi - lo < 24) { lo -= 1; hi += 1; while (Song.isBlack(lo)) lo--; while (Song.isBlack(hi)) hi++; }
+    kbRange = [lo, hi];
+    const whites = []; for (let m = lo; m <= hi; m++) if (!Song.isBlack(m)) whites.push(m);
+    const ww = 100 / whites.length;
+    let wi = 0;
+    for (let m = lo; m <= hi; m++) {
+      const el = document.createElement('div');
+      el.dataset.m = m;
+      if (!Song.isBlack(m)) {
+        el.className = 'key w';
+        el.style.left = (wi * ww) + '%'; el.style.width = ww + '%';
+        if (opts.labels && m % 12 === 0) { const l = document.createElement('span'); l.className = 'lab'; l.textContent = 'C' + (m / 12 - 1); el.appendChild(l); }
+        el._cx = (wi + 0.5) * ww;
+        wi++;
+      } else {
+        el.className = 'key b';
+        const bw = ww * 0.62;
+        el.style.left = (wi * ww - bw / 2) + '%'; el.style.width = bw + '%';
+        el._cx = wi * ww;
+      }
+      kb.appendChild(el); keyEls.set(m, el);
+    }
+    // touch / mouse
+    const active = new Map();
+    const keyAt = (x, y) => { const el = document.elementFromPoint(x, y); return el && el.dataset && el.dataset.m ? +el.dataset.m : null; };
+    kb.onpointerdown = e => { Synth.ensure(); const m = keyAt(e.clientX, e.clientY); if (m == null) return; kb.setPointerCapture(e.pointerId); active.set(e.pointerId, m); Input.emit('on', m, 0.7); };
+    kb.onpointermove = e => {
+      if (!active.has(e.pointerId)) return;
+      const m = keyAt(e.clientX, e.clientY); const prev = active.get(e.pointerId);
+      if (m != null && m !== prev) { Input.emit('off', prev, 0); Input.emit('on', m, 0.7); active.set(e.pointerId, m); }
+    };
+    const up = e => { if (!active.has(e.pointerId)) return; Input.emit('off', active.get(e.pointerId), 0); active.delete(e.pointerId); };
+    kb.onpointerup = up; kb.onpointercancel = up;
+  }
+
+  function flashKey(m, cls, ms = 380) {
+    const el = keyEls.get(m); if (!el) return;
+    el.classList.remove('hit', 'miss'); void el.offsetWidth; el.classList.add(cls);
+    clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove(cls), ms);
+  }
+  function autoKey(m, ms) {
+    const el = keyEls.get(m); if (!el) return;
+    el.classList.add('auto'); clearTimeout(el._a); el._a = setTimeout(() => el.classList.remove('auto'), ms);
+  }
+
+  // ---------------- Hands ----------------
+  function handSvg(side) {
+    // Simple stylised hand, palm down, seen from above. Fingers numbered 1 (thumb) to 5 (little).
+    const L = side === 'L';
+    const fingers = [ // x, top y, height, width  (for right hand, thumb on the left)
+      [10, 46, 26, 11], [24, 14, 44, 11], [38, 8, 50, 11], [52, 14, 44, 11], [65, 26, 32, 10],
+    ];
+    let s = `<svg viewBox="0 0 80 96" class="hsvg">`;
+    s += `<g transform="${L ? 'translate(80,0) scale(-1,1)' : ''}">`;
+    s += `<path d="M20 56 Q18 92 40 92 Q66 92 74 60 L74 56 Z" fill="var(--line)" stroke="var(--muted)" stroke-width="1.2"/>`;
+    fingers.forEach(([x, y, h, w], i) => {
+      const rot = i === 0 ? `rotate(-28 ${x + w / 2} ${y + h})` : '';
+      s += `<g transform="${rot}"><rect class="fg" data-f="${i + 1}" x="${x}" y="${y}" width="${w}" height="${h + 6}" rx="${w / 2}" fill="var(--panel)" stroke="var(--muted)" stroke-width="1.2"/></g>`;
+    });
+    s += `</g>`;
+    fingers.forEach(([x, y, h, w], i) => {
+      let cx = x + w / 2, cy = y + 10;
+      if (i === 0) { // rotate label point with the thumb (-28deg around its base)
+        const ox = x + w / 2, oy = y + h, a = -28 * Math.PI / 180, dx = cx - ox, dy = cy - oy;
+        cx = ox + dx * Math.cos(a) - dy * Math.sin(a); cy = oy + dx * Math.sin(a) + dy * Math.cos(a);
+      }
+      cy += 3;
+      if (L) cx = 80 - cx;
+      s += `<text x="${cx}" y="${cy}" text-anchor="middle" font-size="9" font-weight="700" fill="var(--muted)" class="fn" data-f="${i + 1}">${i + 1}</text>`;
+    });
+    return s + '</svg>';
+  }
+  function drawHands() {
+    $('handL').innerHTML = handSvg('L') + '<div class="lbl">Left</div>';
+    $('handR').innerHTML = handSvg('R') + '<div class="lbl">Right</div>';
+  }
+  function setHandFingers(side, fingers) {
+    const root = $(side === 'L' ? 'handL' : 'handR');
+    const color = side === 'L' ? 'var(--lh)' : 'var(--rh)';
+    root.querySelectorAll('.fg').forEach(r => { const on = fingers.has(+r.dataset.f); r.setAttribute('fill', on ? color : 'var(--panel)'); });
+    root.querySelectorAll('.fn').forEach(t => { const on = fingers.has(+t.dataset.f); t.setAttribute('fill', on ? '#fff' : 'var(--muted)'); });
+    root.style.opacity = (hands === 'B' || hands === side) ? 1 : 0.35;
+  }
+
+  // ---------------- Hint markers on keys ----------------
+  function upcomingNotes() {
+    // returns [{note, soon:boolean}] for the current target and the next one
+    const res = [];
+    if (mode === 'wait') {
+      const cur = stepsArr[stepIdx]; if (cur) cur.notes.forEach(n => { if (!satisfied.has(n.i)) res.push({ n, soon: false }); });
+      const nx = stepsArr[stepIdx + 1]; if (nx) nx.notes.forEach(n => res.push({ n, soon: true }));
+    } else {
+      const beatsAhead = 1.0;
+      for (const s of stepsArr) {
+        if (s.time + 0.05 < pos) continue;
+        if (s.time > pos + beatsAhead * 2) break;
+        const soon = s.time > pos + 0.5;
+        s.notes.forEach(n => res.push({ n, soon }));
+        if (res.length > 10) break;
+      }
+    }
+    return res;
+  }
+  function drawMarkers() {
+    const kb = $('keyboard');
+    kb.querySelectorAll('.mark').forEach(m => m.remove());
+    const fL = new Set(), fR = new Set();
+    const seen = new Set();
+    for (const { n, soon } of upcomingNotes()) {
+      const key = n.midi + (soon ? 's' : '');
+      if (seen.has(n.midi)) continue; seen.add(n.midi);
+      const el = keyEls.get(n.midi); if (!el) continue;
+      const mk = document.createElement('div');
+      mk.className = 'mark ' + n.hand + (soon ? ' soon' : '');
+      mk.textContent = n.finger || ''; mk.dataset.m = n.midi;
+      mk.style.left = el._cx + '%';
+      mk.style.top = Song.isBlack(n.midi) ? 'calc(62% - 26px)' : 'calc(100% - 28px)';
+      kb.appendChild(mk);
+      if (!soon && n.finger) (n.hand === 'L' ? fL : fR).add(n.finger);
+    }
+    setHandFingers('L', fL); setHandFingers('R', fR);
+  }
+
+  // ---------------- Score visuals ----------------
+  function paintScoreStates() {
+    if (!layout) return;
+    for (const [id, el] of layout.elByEvent) {
+      const ev = song.events[id];
+      el.classList.remove('vn-hit', 'vn-miss', 'vn-cur', 'vn-dim');
+      if (ev._state) el.classList.add('vn-' + ev._state);
+      if (hands !== 'B' && ev.hand !== hands && !ev.rest) el.classList.add('vn-dim');
+    }
+  }
+  function markEvent(ev, state) {
+    if (ev._state === 'miss' && state === 'hit') return;
+    ev._state = state;
+    const el = layout && layout.elByEvent.get(ev.id);
+    if (el) { el.classList.remove('vn-hit', 'vn-miss', 'vn-cur'); el.classList.add('vn-' + state); }
+  }
+  function refreshVisuals(jump) {
+    if (!layout) return;
+    const x = layout.xAt(pos);
+    const cur = $('cursor'); cur.style.left = x + 'px';
+    const wrap = $('scoreWrap');
+    const target = Math.max(0, x - wrap.clientWidth * 0.3);
+    if (jump || Math.abs(wrap.scrollLeft - target) > wrap.clientWidth * 0.6) wrap.scrollLeft = target;
+    else if (playing || mode === 'wait') wrap.scrollLeft += (target - wrap.scrollLeft) * 0.25;
+    drawMarkers();
+    updateStat();
+  }
+  function updateStat() {
+    const total = stats.hit + stats.wrong + stats.missed;
+    const acc = total ? Math.round(100 * stats.hit / total) : 100;
+    const ms = song ? song.measures.find(m => pos >= m.start - 1e-6 && pos < m.start + m.len) : null;
+    $('stat').innerHTML = `Bar <b>${ms ? ms.num : '–'}</b> · <b>${stats.hit}</b> right · <b>${stats.wrong + stats.missed}</b> wrong/missed · <b>${acc}%</b>`;
+  }
+
+  // ---------------- Engine ----------------
+  function reset(toPos = null) {
+    stop();
+    stepsArr = Song.steps(song, hands);
+    if (toPos == null) { pos = stepsArr.length ? Math.min(0, stepsArr[0].time) : 0; stats = { hit: 0, wrong: 0, missed: 0 }; song.events.forEach(e => delete e._state); }
+    else pos = toPos;
+    stepIdx = stepsArr.findIndex(s => s.time >= pos - 1e-6); if (stepIdx < 0) stepIdx = stepsArr.length;
+    if (mode === 'wait' && stepsArr[stepIdx]) pos = stepsArr[stepIdx].time;
+    satisfied = new Set();
+    paintScoreStates();
+    refreshVisuals(true);
+  }
+
+  function bpmNow() { return song.bpm * (mode === 'wait' ? 1 : +mode); }
+
+  function start() {
+    if (!song) return;
+    Synth.ensure();
+    if (mode !== 'wait') {
+      if (pos >= song.total - 1e-6) reset();
+      // count-in of one bar, then run
+      const beatQ = 4 / song.time[1];
+      // count-in: at least two clicks and about 2.5 seconds
+      const clickQ = beatQ > 1 ? 1 : beatQ;
+      const leadQ = clickQ * Math.max(2, Math.ceil(2.5 / (clickQ * secPerQ())));
+      countClickQ = clickQ;
+      tempoNotes = song.notes;
+      tempoIdx = tempoNotes.findIndex(n => n.time >= pos - 1e-6); if (tempoIdx < 0) tempoIdx = tempoNotes.length;
+      autoIdx = tempoIdx;
+      stepIdx = stepsArr.findIndex(s => s.time >= pos - 1e-6); if (stepIdx < 0) stepIdx = stepsArr.length;
+      const startPos = pos;
+      pos = startPos - leadQ;
+      metroBeat = Math.floor(pos / beatQ); countBeat = Math.round(pos / clickQ);
+      countInUntil = startPos;
+    }
+    playing = true; setPlayIcon();
+    lastFrame = performance.now();
+    cancelAnimationFrame(raf); raf = requestAnimationFrame(tick);
+    if (mode === 'wait') playAutoAtStep();
+  }
+  let countInUntil = -1e9, countClickQ = 1, countBeat = 0;
+  function stop() {
+    playing = false; setPlayIcon(); cancelAnimationFrame(raf);
+    if (mode !== 'wait' && pos < countInUntil) pos = countInUntil;
+  }
+  function setPlayIcon() {
+    $('playBtn').innerHTML = playing ? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>' : '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+  }
+
+  const secPerQ = () => 60 / bpmNow();
+  function tick(now) {
+    if (!playing) return;
+    const dt = Math.min(0.1, (now - lastFrame) / 1000); lastFrame = now;
+    if (mode === 'wait') {
+      // glide cursor towards current step
+      const target = stepsArr[stepIdx] ? stepsArr[stepIdx].time : song.total;
+      pos += (target - pos) * Math.min(1, dt * 12);
+      if (Math.abs(target - pos) < 1e-3) pos = target;
+    } else {
+      const prev = pos;
+      pos += dt / secPerQ();
+      // metronome / count-in clicks
+      const beatQ = 4 / song.time[1];
+      while (countBeat * countClickQ < countInUntil - 1e-6 && countBeat * countClickQ <= pos) {
+        Synth.click(countBeat * countClickQ >= countInUntil - countClickQ - 1e-6); countBeat++;
+      }
+      while ((metroBeat + 1) * beatQ <= pos) {
+        metroBeat++;
+        if (opts.metro && metroBeat * beatQ >= countInUntil - 1e-6) Synth.click(((metroBeat % song.time[0]) + song.time[0]) % song.time[0] === 0);
+      }
+      // auto-play accompaniment / guide
+      while (autoIdx < tempoNotes.length && tempoNotes[autoIdx].time <= pos) {
+        const n = tempoNotes[autoIdx++];
+        const mine = hands === 'B' || n.hand === hands;
+        const durS = n.dur * secPerQ();
+        if ((!mine && opts.accomp) || (mine && opts.guide)) { Synth.note(n.midi, durS, mine ? 0.45 : 0.6); }
+        if (!mine) { autoKey(n.midi, Math.max(120, durS * 1000 * 0.9)); markEvent(n.ev, 'hit'); }
+      }
+      // missed notes: steps whose window passed
+      const win = Math.max(0.35, 0.3 / secPerQ()); // quarters
+      while (stepIdx < stepsArr.length && stepsArr[stepIdx].time < pos - win) {
+        for (const n of stepsArr[stepIdx].notes) if (!n._hit) { stats.missed++; markEvent(n.ev, 'miss'); }
+        stepIdx++;
+      }
+      if (pos >= song.total) { pos = song.total; finish(); return; }
+      void prev;
+    }
+    refreshVisuals(false);
+    raf = requestAnimationFrame(tick);
+  }
+
+  function playAutoAtStep() {
+    // In wait mode, sound the other hand's notes that sit at the current step time.
+    const s = stepsArr[stepIdx]; if (!s) return;
+    if (hands === 'B') return;
+    for (const n of song.notes) {
+      if (Math.abs(n.time - s.time) > 1e-4 || n.hand === hands) continue;
+      if (opts.accomp) Synth.note(n.midi, n.dur * 60 / song.bpm, 0.55);
+      autoKey(n.midi, 400); markEvent(n.ev, 'hit');
+    }
+  }
+  function autoBetween(t0, t1) {
+    // wait mode: play other-hand notes strictly between steps (e.g. LH moves while RH holds)
+    if (hands === 'B') return;
+    for (const n of song.notes) {
+      if (n.hand === hands || n.time <= t0 + 1e-4 || n.time >= t1 - 1e-4) continue;
+      const delay = (n.time - t0) * 60 / song.bpm;
+      setTimeout(() => { if (opts.accomp) Synth.note(n.midi, n.dur * 60 / song.bpm, 0.55); autoKey(n.midi, 300); markEvent(n.ev, 'hit'); }, delay * 1000);
+    }
+  }
+
+  function finish() {
+    playing = false; setPlayIcon(); cancelAnimationFrame(raf);
+    refreshVisuals(false);
+    const total = stats.hit + stats.wrong + stats.missed;
+    const acc = total ? Math.round(100 * stats.hit / total) : 100;
+    $('doneText').textContent = `${stats.hit} notes right, ${stats.wrong} wrong, ${stats.missed} missed. Accuracy ${acc}%.`;
+    $('doneSheet').classList.remove('hidden');
+  }
+
+  // ---------------- Input handling ----------------
+  Input.on((type, m, vel) => {
+    const el = keyEls.get(m);
+    if (type === 'off') { held.delete(m); if (el) el.classList.remove('pressed'); return; }
+    held.add(m);
+    if (el) el.classList.add('pressed');
+    if (opts.echo) Synth.note(m, 0.8, Math.max(0.3, vel));
+    if (!song || $('player').classList.contains('hidden')) return;
+    if (mode === 'wait') onWaitPress(m);
+    else onTempoPress(m);
+    updateStat();
+  });
+
+  function onWaitPress(m) {
+    if (!playing) { start(); }
+    const s = stepsArr[stepIdx];
+    if (!s) return;
+    const match = s.notes.filter(n => n.midi === m && !satisfied.has(n.i));
+    if (match.length) {
+      match.forEach(n => { satisfied.add(n.i); markEvent(n.ev, 'hit'); });
+      stats.hit++;
+      flashKey(m, 'hit');
+      if (s.notes.every(n => satisfied.has(n.i))) advanceWait();
+      else drawMarkers();
+    } else if (s.notes.some(n => n.midi === m)) {
+      flashKey(m, 'hit'); // repeated press of a satisfied note
+    } else {
+      stats.wrong++;
+      flashKey(m, 'miss', 500);
+      s.notes.forEach(n => { if (!satisfied.has(n.i) && n.ev._state !== 'hit') markEvent(n.ev, 'miss'); });
+    }
+  }
+  function advanceWait() {
+    const t0 = stepsArr[stepIdx].time;
+    stepIdx++; satisfied = new Set();
+    const t1 = stepsArr[stepIdx] ? stepsArr[stepIdx].time : song.total;
+    autoBetween(t0, t1);
+    if (stepIdx >= stepsArr.length) { pos = song.total; setTimeout(finish, 300); return; }
+    playAutoAtStep();
+    drawMarkers();
+  }
+  function onTempoPress(m) {
+    if (!playing) return flashKey(m, stepsArr.some(s => Math.abs(s.time - pos) < 0.5 && s.notes.some(n => n.midi === m)) ? 'hit' : 'miss');
+    const win = Math.max(0.35, 0.3 / secPerQ());
+    let best = null, bd = 1e9;
+    for (let i = Math.max(0, stepIdx - 2); i < stepsArr.length && stepsArr[i].time <= pos + win; i++) {
+      for (const n of stepsArr[i].notes) {
+        if (n._hit || n.midi !== m) continue;
+        const d = Math.abs(n.time - pos); if (d <= win && d < bd) { bd = d; best = n; }
+      }
+    }
+    if (best) { best._hit = true; stats.hit++; markEvent(best.ev, 'hit'); flashKey(m, 'hit'); }
+    else { stats.wrong++; flashKey(m, 'miss', 500); }
+  }
+
+  // ---------------- Controls ----------------
+  function setSeg(id, attr, val) { $(id).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset[attr] === String(val))); }
+  $('modeSeg').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    mode = b.dataset.mode; setSeg('modeSeg', 'mode', mode); saveOpts();
+    song.notes.forEach(n => delete n._hit);
+    reset(currentBarStart());
+    showToast(mode === 'wait' ? 'Wait mode: play the marked keys and the music waits for you' : `${mode === '1' ? 'Original tempo' : 'Half speed'}: press play, one bar count-in`);
+  };
+  $('handSeg').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    hands = b.dataset.hands; setSeg('handSeg', 'hands', hands); saveOpts();
+    reset(currentBarStart());
+  };
+  function currentBarStart() {
+    if (!song) return 0;
+    const ms = song.measures.find(m => pos >= m.start - 1e-6 && pos < m.start + m.len - 1e-6);
+    return ms ? ms.start : 0;
+  }
+  $('playBtn').onclick = () => { if (playing) stop(); else start(); };
+  $('restartBtn').onclick = () => { song.notes.forEach(n => delete n._hit); reset(); };
+  $('backBtn').onclick = () => { stop(); $('player').classList.add('hidden'); $('library').classList.remove('hidden'); song = null; };
+  $('scoreWrap').addEventListener('click', e => {
+    if (!layout || playing) return;
+    const r = $('score').getBoundingClientRect();
+    const t = layout.timeAtX(e.clientX - r.left);
+    const ms = song.measures.find(m => t >= m.start - 1e-6 && t < m.start + m.len);
+    song.notes.forEach(n => delete n._hit);
+    reset(ms ? ms.start : t);
+  });
+  window.addEventListener('keydown', e => { if (e.code === 'Space' && song && !$('player').classList.contains('hidden')) { e.preventDefault(); $('playBtn').click(); } });
+
+  // sound sheet
+  const optMap = { optAccomp: 'accomp', optGuide: 'guide', optEcho: 'echo', optMetro: 'metro', optLabels: 'labels' };
+  for (const [id, k] of Object.entries(optMap)) {
+    $(id).checked = !!opts[k];
+    $(id).onchange = () => { opts[k] = $(id).checked; saveOpts(); if (k === 'labels' && song) buildKeyboard(), drawMarkers(); };
+  }
+  $('soundBtn').onclick = () => $('soundSheet').classList.remove('hidden');
+  $('closeSound').onclick = () => $('soundSheet').classList.add('hidden');
+  $('doneAgain').onclick = () => { $('doneSheet').classList.add('hidden'); song.notes.forEach(n => delete n._hit); reset(); };
+  $('doneLib').onclick = () => { $('doneSheet').classList.add('hidden'); $('backBtn').click(); };
+  for (const sh of document.querySelectorAll('.sheet')) sh.addEventListener('click', e => { if (e.target === sh) sh.classList.add('hidden'); });
+
+  // toast
+  let toastT = 0;
+  function showToast(text, ms = 2200, err) {
+    const el = $('msg');
+    if ($('player').classList.contains('hidden')) { // library: reuse connect status area
+      const lc = $('libConn'); const old = lc.textContent; lc.textContent = text; lc.style.color = err ? 'var(--bad)' : '';
+      clearTimeout(toastT); toastT = setTimeout(() => { lc.style.color = ''; updateConn(Input.devices()); }, ms); return;
+    }
+    el.textContent = text; el.style.opacity = 1;
+    clearTimeout(toastT); toastT = setTimeout(() => (el.style.opacity = 0), ms);
+  }
+  const alertMsg = t => showToast(t, 4000, true);
+
+  let rt = 0;
+  window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (song) { layoutAll(); } }, 200); });
+
+  // score note state styles
+  const st = document.createElement('style');
+  st.textContent = `.vn-hit path,.vn-hit rect{fill:var(--ok);stroke:var(--ok)}.vn-miss path,.vn-miss rect{fill:var(--bad);stroke:var(--bad)}.vn-dim{opacity:.35}`;
+  document.head.appendChild(st);
+
+  // test hooks
+  window.__etude = { openSong: s => openSong(s), state: () => ({ pos, stepIdx, stats: { ...stats }, mode, hands, playing, steps: stepsArr.length }), builtIn, steps: () => stepsArr };
+
+  renderLibrary();
+
+  if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.__noSW) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+})();
