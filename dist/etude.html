@@ -1098,11 +1098,20 @@ const Score = (() => {
   $('libConnect').onclick = openConnect;
   $('connBtn').onclick = openConnect;
   $('closeConnect').onclick = () => $('connectSheet').classList.add('hidden');
+  const blockedHint = err => {
+    const m = (err && err.message) || String(err);
+    if (/SecurityError|NotAllowedError/.test(err && err.name) || /policy|disabled|sandbox|not allowed/i.test(m))
+      return 'This page is not allowed to use Bluetooth or MIDI here (previews embedded in another site block it). Open the app from its own address in Chrome. Details: ' + m;
+    return m;
+  };
   const connErr = msg => { const el = $('connErr'); el.textContent = msg; el.classList.remove('hidden'); };
   $('bleBtn').onclick = async () => {
     Synth.ensure();
     try { const n = await Input.connectBle(); showToast('Connected to ' + (n || 'Bluetooth MIDI')); $('connectSheet').classList.add('hidden'); }
-    catch (err) { if (err && err.name === 'NotFoundError') return; connErr(err.message || String(err)); }
+    catch (err) {
+      if (err && err.name === 'NotFoundError' && !/globally disabled|not allowed|permissions policy/i.test(err.message || '')) return;
+      connErr(blockedHint(err));
+    }
   };
   $('webMidiBtn').onclick = async () => {
     Synth.ensure();
@@ -1110,7 +1119,7 @@ const Score = (() => {
       const n = await Input.connectWebMidi();
       if (n) { showToast('MIDI connected'); $('connectSheet').classList.add('hidden'); }
       else connErr('No MIDI devices found. Plug the USB cable in (or pair the adapter) and try again.');
-    } catch (err) { connErr((err && err.message) || 'MIDI access was blocked.'); }
+    } catch (err) { connErr(blockedHint(err)); }
   };
 
   // ---------------- Player state ----------------

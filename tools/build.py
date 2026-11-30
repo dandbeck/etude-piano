@@ -19,6 +19,14 @@ open(os.path.join(DIST, 'etude.html'), 'w').write(single.replace('<!--MANIFEST--
 # PWA copy
 pwa = single.replace('<!--MANIFEST-->', '<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">')
 open(os.path.join(DIST, 'index.html'), 'w').write(pwa)
+# artifact copy: no document skeleton (the host adds it)
+import re
+art = single.replace('<!--MANIFEST-->', '')
+art = re.sub(r'<!doctype html>\s*<html[^>]*>\s*<head>\s*', '', art, flags=re.I)
+art = art.replace('<meta charset="utf-8">\n', '').replace('<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n', '')
+art = re.sub(r'</head>\s*<body>', '', art).replace('</body>\n</html>', '')
+art = art.replace('<title>Etude Piano</title>', '<title>Etude Piano</title>\n<meta name="claude:viewport-fit-sides" content="cover">', 1)
+open(os.path.join(DIST, 'artifact.html'), 'w').write(art)
 for f in ['manifest.webmanifest', 'sw.js', 'icon-192.png', 'icon-512.png']:
     p = os.path.join(SRC, f)
     if os.path.exists(p): shutil.copy(p, DIST)
