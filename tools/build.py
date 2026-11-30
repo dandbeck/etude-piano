@@ -8,7 +8,7 @@ songs = [json.load(open(p)) for p in sorted(glob.glob(os.path.join(ROOT, 'songs'
 order = {'easy': 0, 'advanced': 1}
 songs.sort(key=lambda s: (s['title'], order.get(s['level'], 2)))
 html = open(os.path.join(SRC, 'index.html')).read()
-js = ''.join(open(os.path.join(SRC, 'js', f)).read() + '\n' for f in ['audio.js', 'input.js', 'song.js', 'score.js'])
+js = ''.join(open(os.path.join(SRC, 'js', f)).read() + '\n' for f in ['samples.js', 'audio.js', 'input.js', 'song.js', 'score.js', 'hands.js'])
 app = open(os.path.join(SRC, 'js', 'app.js')).read()
 scripts = (f'<script src="{VEXFLOW}"></script>\n'
            f'<script>window.SONGS={json.dumps(songs, separators=(",", ":"))};</script>\n'
@@ -31,3 +31,13 @@ for f in ['manifest.webmanifest', 'sw.js', 'icon-192.png', 'icon-512.png']:
     p = os.path.join(SRC, f)
     if os.path.exists(p): shutil.copy(p, DIST)
 print('built', len(songs), 'songs,', os.path.getsize(os.path.join(DIST, 'index.html')) // 1024, 'KB')
+
+# GitHub Pages copy (served from /docs on main)
+import hashlib
+DOCS = os.path.join(ROOT, 'docs'); os.makedirs(DOCS, exist_ok=True)
+ver = hashlib.sha1(pwa.encode()).hexdigest()[:10]
+open(os.path.join(DOCS, 'index.html'), 'w').write(pwa)
+open(os.path.join(DOCS, 'sw.js'), 'w').write(open(os.path.join(SRC, 'sw.js')).read().replace("'etude-v1'", f"'etude-{ver}'"))
+for f in ['manifest.webmanifest', 'icon-192.png', 'icon-512.png']: shutil.copy(os.path.join(SRC, f), DOCS)
+open(os.path.join(DOCS, '.nojekyll'), 'w').write('')
+print('docs/ ready, cache', ver)

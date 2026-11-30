@@ -13,7 +13,7 @@ const VF = process.env.VF, OUT = process.env.OUT;
     // jump to bar 5 by pressing through steps of bars 1-4
     await page.evaluate(async () => {
       for (let k = 0; k < 52; k++) {
-        const marks = [...document.querySelectorAll('#keyboard .mark:not(.soon)')];
+        const _st = window.__etude.state(); const _s = window.__etude.steps()[_st.stepIdx]; const marks = _s ? _s.notes.map(n => ({ dataset: { m: n.midi } })) : [];
         for (const mk of marks) { const m = +mk.dataset.m; Input.emit('on', m, .8); Input.emit('off', m, 0); }
       }
       Input.emit('on', 30, .8); Input.emit('off', 30, 0); // wrong note, to show red

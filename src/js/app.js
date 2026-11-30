@@ -119,6 +119,7 @@
   let lastFrame = 0, raf = 0;
   let stats = { hit: 0, wrong: 0, missed: 0 };
   const held = new Set();
+  const voices = new Map(); // sounding notes for keys held down
   let tempoNotes = [], tempoIdx = 0, autoIdx = 0, metroBeat = 0;
 
   function saveOpts() { Object.assign(opts, { mode, hands }); store.set('opts', opts); }
@@ -145,7 +146,7 @@
     let cur = document.getElementById('cursor');
     if (!cur) { cur = document.createElement('div'); cur.id = 'cursor'; }
     $('score').appendChild(cur);
-    drawHands();
+    setupHands();
     refreshVisuals(true);
     paintScoreStates();
   }
@@ -261,24 +262,62 @@
     }
     return res;
   }
+  let hands3 = null, handsRaf = 0, handsLast = 0;
+  function setupHands() {
+    const wrap = $('kbWrap');
+    if (hands3) hands3.svg.remove();
+    let whites = 0; for (let m = kbRange[0]; m <= kbRange[1]; m++) if (!Song.isBlack(m)) whites++;
+    const W = () => $('keyboard').getBoundingClientRect().width;
+    hands3 = Hands.create(wrap, {
+      cx: m => { const mm = Math.max(kbRange[0], Math.min(kbRange[1], m)); const el = keyEls.get(mm); return el ? el._cx * W() / 100 : 0; },
+      black: m => Song.isBlack(m),
+      whiteWidth: () => W() / whites,
+    });
+    hands3.resize();
+    cancelAnimationFrame(handsRaf);
+    const loop = t => {
+      const dt = Math.min(0.1, (t - (handsLast || t)) / 1000); handsLast = t;
+      if (song && !$('player').classList.contains('hidden')) hands3.frame(dt);
+      handsRaf = requestAnimationFrame(loop);
+    };
+    handsRaf = requestAnimationFrame(loop);
+  }
+  // the next chord (same start time) for one hand at or after the cursor
+  function nextGroup(h) {
+    const out = []; let t = null;
+    for (const n of song.notes) {
+      if (n.hand !== h || n.time < pos - 1e-3 || n._hit || (mode === 'wait' && satisfied.has(n.i))) continue;
+      if (t == null) t = n.time; else if (n.time > t + 1e-4) break;
+      if (n.finger) out.push({ f: n.finger, midi: n.midi, active: false });
+    }
+    return out;
+  }
+  function pulseFinger(n) { if (hands3 && n && n.finger) hands3.pulse(n.hand, n.finger); }
+
   function drawMarkers() {
     const kb = $('keyboard');
     kb.querySelectorAll('.mark').forEach(m => m.remove());
-    const fL = new Set(), fR = new Set();
+    const anchors = { L: [], R: [] }, soonA = { L: [], R: [] };
     const seen = new Set();
     for (const { n, soon } of upcomingNotes()) {
+      if (n.finger) (soon ? soonA : anchors)[n.hand].push({ f: n.finger, midi: n.midi, active: !soon });
       const key = n.midi + (soon ? 's' : '');
       if (seen.has(n.midi)) continue; seen.add(n.midi);
       const el = keyEls.get(n.midi); if (!el) continue;
+      if (!soon && n.finger && hands3) continue; // the hand's fingertip shows it
       const mk = document.createElement('div');
       mk.className = 'mark ' + n.hand + (soon ? ' soon' : '');
       mk.textContent = n.finger || ''; mk.dataset.m = n.midi;
       mk.style.left = el._cx + '%';
       mk.style.top = Song.isBlack(n.midi) ? 'calc(62% - 26px)' : 'calc(100% - 28px)';
       kb.appendChild(mk);
-      if (!soon && n.finger) (n.hand === 'L' ? fL : fR).add(n.finger);
     }
-    setHandFingers('L', fL); setHandFingers('R', fR);
+    if (hands3) for (const h of ['L', 'R']) {
+      // position on the notes to play now; otherwise move ahead to the next ones
+      let a = anchors[h];
+      if (!a.length) a = nextGroup(h); // hand is free: move it to its next notes, wherever they are
+      hands3.setTargets(h, a, hands !== 'B' && hands !== h);
+    }
   }
 
   // ---------------- Score visuals ----------------
@@ -391,7 +430,8 @@
         const mine = hands === 'B' || n.hand === hands;
         const durS = n.dur * secPerQ();
         if ((!mine && opts.accomp) || (mine && opts.guide)) { Synth.note(n.midi, durS, mine ? 0.45 : 0.6); }
-        if (!mine) { autoKey(n.midi, Math.max(120, durS * 1000 * 0.9)); markEvent(n.ev, 'hit'); }
+        if (!mine) { autoKey(n.midi, Math.max(120, durS * 1000 * 0.9)); markEvent(n.ev, 'hit'); pulseFinger(n); }
+        else if (opts.guide) pulseFinger(n);
       }
       // missed notes: steps whose window passed
       const win = Math.max(0.35, 0.3 / secPerQ()); // quarters
@@ -413,7 +453,7 @@
     for (const n of song.notes) {
       if (Math.abs(n.time - s.time) > 1e-4 || n.hand === hands) continue;
       if (opts.accomp) Synth.note(n.midi, n.dur * 60 / song.bpm, 0.55);
-      autoKey(n.midi, 400); markEvent(n.ev, 'hit');
+      autoKey(n.midi, 400); markEvent(n.ev, 'hit'); pulseFinger(n);
     }
   }
   function autoBetween(t0, t1) {
@@ -438,10 +478,13 @@
   // ---------------- Input handling ----------------
   Input.on((type, m, vel, src) => {
     const el = keyEls.get(m);
-    if (type === 'off') { held.delete(m); if (el) el.classList.remove('pressed'); return; }
+    if (type === 'off') { held.delete(m); if (el) el.classList.remove('pressed'); const v = voices.get(m); if (v) { v.stop(); voices.delete(m); } return; }
     held.add(m);
     if (el) el.classList.add('pressed');
-    if (src === 'local' || opts.echo) Synth.note(m, 0.8, Math.max(0.3, vel)); // on-screen / computer keys always sound; a real piano sounds by itself
+    if (src === 'local' || opts.echo) { // on-screen / computer keys always sound; a real piano sounds by itself
+      const old = voices.get(m); if (old) old.stop();
+      const v = Synth.noteOn(m, Math.max(0.35, vel)); if (v) voices.set(m, v);
+    } // on-screen / computer keys always sound; a real piano sounds by itself
     if (!song || $('player').classList.contains('hidden')) return;
     if (mode === 'wait') onWaitPress(m);
     else onTempoPress(m);
@@ -454,7 +497,7 @@
     if (!s) return;
     const match = s.notes.filter(n => n.midi === m && !satisfied.has(n.i));
     if (match.length) {
-      match.forEach(n => { satisfied.add(n.i); markEvent(n.ev, 'hit'); });
+      match.forEach(n => { satisfied.add(n.i); markEvent(n.ev, 'hit'); pulseFinger(n); });
       stats.hit++;
       flashKey(m, 'hit');
       if (s.notes.every(n => satisfied.has(n.i))) advanceWait();
@@ -486,7 +529,7 @@
         const d = Math.abs(n.time - pos); if (d <= win && d < bd) { bd = d; best = n; }
       }
     }
-    if (best) { best._hit = true; stats.hit++; markEvent(best.ev, 'hit'); flashKey(m, 'hit'); }
+    if (best) { pulseFinger(best); best._hit = true; stats.hit++; markEvent(best.ev, 'hit'); flashKey(m, 'hit'); }
     else { stats.wrong++; flashKey(m, 'miss', 500); }
   }
 

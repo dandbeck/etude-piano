@@ -23,7 +23,7 @@ const OUT = process.env.OUT || '/tmp';
       let presses = 0;
       // we can't access steps directly; drive through Input with the expected keys from hint markers
       for (let k = 0; k < 4000; k++) {
-        const marks = [...document.querySelectorAll('#keyboard .mark:not(.soon)')];
+        const _st = window.__etude.state(); const _s = window.__etude.steps()[_st.stepIdx]; const marks = _s ? _s.notes.map(n => ({ dataset: { m: n.midi } })) : [];
         if (!marks.length) break;
         // find midi under each mark by left position
         const keys = [...document.querySelectorAll('#keyboard .key')];

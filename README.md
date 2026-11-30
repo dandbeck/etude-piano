@@ -14,7 +14,7 @@ A free piano practice web app for Chrome on Android (also works in desktop Chrom
 - `src/` app source (`index.html`, `js/*.js`, PWA manifest, service worker, icons)
 - `songs/` built-in songs in the app's JSON format
 - `tools/kern2json.py` converts Humdrum `**kern` scores to that format (needs `music21`)
-- `tools/build.py` builds `dist/index.html` (PWA) and `dist/etude.html` (single file)
+- `tools/build.py` builds `docs/` (the GitHub Pages site / installable app) and `dist/` (single-file and preview copies)
 - `tools/smoke*.js` headless Playwright checks
 
 ## Adding a built-in song
@@ -28,5 +28,7 @@ python3 tools/build.py
 ```
 
 ## Credits
+
+Piano sound: Salamander Grand Piano V3 by Alexander Holm (CC BY 3.0), via the Tone.js audio repository.
 
 Moonlight Sonata encoding: Craig Stuart Sapp, Humdrum digital edition of the Beethoven piano sonatas (from the Durand 1915 edition), https://github.com/craigsapp/beethoven-piano-sonatas

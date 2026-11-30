@@ -81,7 +81,9 @@ button,select{font:inherit;color:inherit}
 .hand{flex:none;width:78px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px 2px}
 .hand svg{width:70px;height:auto}
 .hand .lbl{font-size:11px;color:var(--muted);margin-top:-2px}
-#kbWrap{flex:1;position:relative;min-width:0}
+#kbWrap{flex:1;position:relative;min-width:0;overflow:hidden}
+.hands-layer{position:absolute;left:0;top:0;pointer-events:none;z-index:3}
+.hand{display:none!important}
 #keyboard{position:relative;height:100%;min-height:96px;touch-action:none;user-select:none}
 .key{position:absolute;top:0;border-radius:0 0 5px 5px;transition:background .06s}
 .key.w{background:var(--wkey);border:1px solid #b9b5ab;height:100%;z-index:1}

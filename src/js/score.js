@@ -1,17 +1,19 @@
 // Renders a song as one long two-staff line with VexFlow, and maps time <-> x position.
 const Score = (() => {
   const VF = () => Vex.Flow;
-  const STAVE_GAP = 92; // distance between treble and bass staff tops
+  let STAVE_GAP = 92; // distance between treble and bass staff tops (set per song)
   let TOP = 30;
   let HEIGHT = TOP + STAVE_GAP + 110;
   // vertical room depends on how far notes go above the treble / below the bass staff
   function heightFor(song) {
-    let hi = 77, lo = 43;
+    let hi = 77, lo = 43, lowT = 64, hiB = 57;
     for (const ms of song.measures) {
-      for (const v of ms.R || []) for (const e of v.ev) for (const n of e.n || []) hi = Math.max(hi, n.m);
-      for (const v of ms.L || []) for (const e of v.ev) for (const n of e.n || []) lo = Math.min(lo, n.m);
+      for (const v of ms.R || []) for (const e of v.ev) for (const n of e.n || []) { hi = Math.max(hi, n.m); lowT = Math.min(lowT, n.m); }
+      for (const v of ms.L || []) for (const e of v.ev) for (const n of e.n || []) { lo = Math.min(lo, n.m); hiB = Math.max(hiB, n.m); }
     }
     const step = 5 * 7 / 12; // px per semitone, roughly
+    // room between the staves for ledger lines below the treble and above the bass, plus stems and finger numbers
+    STAVE_GAP = Math.round(40 + Math.max(24, (64 - lowT) * step + 26) + Math.max(22, (hiB - 57) * step + 24));
     TOP = Math.round(Math.max(22, (hi - 77) * step + 30));
     const bottom = Math.round(Math.max(28, (43 - lo) * step + 32));
     HEIGHT = TOP + STAVE_GAP + 40 + bottom;
