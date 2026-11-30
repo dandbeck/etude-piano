@@ -98,14 +98,24 @@ const Hands = (() => {
           const s = slot(h, fi.f);
           const isThumb = fi.f === 1;
           const natural = cx + (s - 2) * ww * 0.92;
-          const kx = natural * 0.55 + fi.x * 0.45;
-          const ky = isThumb ? H * 0.98 : knY;
-          const len = H * 0.62 * FINGER_LEN[fi.f - 1];
-          // tip height: black keys sit further back (higher on screen); fingers reach further
-          let tipY = fi.assigned && fi.tblack ? H * 0.36 : ky - len;
-          if (!fi.assigned) tipY = ky - len * 0.9;
+          const out = h === 'R' ? -1 : 1; // thumb side
+          let kx, ky, tipY;
+          if (isThumb) {
+            // the thumb grows from low on the side of the palm and comes in at an angle,
+            // shorter and wider than the fingers, with its tip nearer the front of the keys
+            kx = (cx + out * ww * 3.4) * 0.8 + fi.x * 0.2;
+            ky = H * 1.18;
+            tipY = fi.assigned && fi.tblack ? H * 0.44 : H * 0.7;
+          } else {
+            kx = natural * 0.55 + fi.x * 0.45;
+            ky = knY;
+            const len = H * 0.62 * FINGER_LEN[fi.f - 1];
+            // black keys sit further back (higher on screen), so fingers reach further
+            tipY = fi.assigned && fi.tblack ? H * 0.36 : ky - len;
+            if (!fi.assigned) tipY = ky - len * 0.9;
+          }
           tipY += fi.down * H * 0.035;
-          const tx = fi.x, w = isThumb ? fw * 1.12 : fw * (fi.f === 5 ? 0.88 : 1);
+          const tx = fi.x, w = isThumb ? fw * 1.32 : fw * (fi.f === 5 ? 0.88 : 1);
           // finger as a tapered capsule from knuckle to tip
           const dx = tx - kx, dy = tipY - ky, L = Math.hypot(dx, dy) || 1;
           const nx = -dy / L, ny = dx / L;
@@ -135,12 +145,13 @@ const Hands = (() => {
         // palm: from the finger knuckles down past the bottom edge, thumb side wider
         const th = hd.fingers[0];
         const thumbSide = h === 'R' ? 'left' : 'right';
-        const left = thumbSide === 'left' ? Math.min(minK, th._kx - fw * 0.4) : minK;
-        const right = thumbSide === 'right' ? Math.max(maxK, th._kx + fw * 0.4) : maxK;
+        const left = thumbSide === 'left' ? minK - fw * 0.9 : minK;
+        const right = thumbSide === 'right' ? maxK + fw * 0.9 : maxK;
         const top = knY - fw * 0.5, bot = H + fw * 2.5;
         hd.palm.setAttribute('d', `M${left},${bot} L${left + fw * 0.2},${top + fw * 0.6} Q${left + fw * 0.3},${top} ${left + fw},${top} L${right - fw},${top} Q${right - fw * 0.3},${top} ${right - fw * 0.2},${top + fw * 0.6} L${right},${bot} Z`);
-        // draw palm under fingers
-        if (hd.g.firstChild !== hd.palm) hd.g.insertBefore(hd.palm, hd.g.firstChild);
+        // layer order: thumb, then palm over the thumb's base, then fingers
+        if (hd.g.firstChild !== th.fg) hd.g.insertBefore(th.fg, hd.g.firstChild);
+        if (th.fg.nextSibling !== hd.palm) hd.g.insertBefore(hd.palm, th.fg.nextSibling);
       }
     }
     function hide() { for (const h of ['L', 'R']) { hands[h].visible = false; hands[h].fingers.forEach(fi => { fi.x = null; }); } }
