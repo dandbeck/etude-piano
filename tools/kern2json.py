@@ -105,6 +105,15 @@ def main():
 def fill_rests(evs, total):
     return evs
 
+def raise_into_staff(n):
+    # easy versions: keep the bass note's name but move it up by octaves until it sits on or
+    # just under the bass staff (F2 or higher), so it is easy to read and to reach
+    n = dict(n)
+    while n['m'] < 41:
+        name, octv = n['k'].split('/')
+        n['m'] += 12; n['k'] = f"{name}/{int(octv) + 1}"
+    return n
+
 def simplify(voices, vh, staff):
     if staff == 'L':
         # keep only LH voices; reduce chords/octaves to the lowest note
@@ -112,7 +121,7 @@ def simplify(voices, vh, staff):
         for evs, h in zip(voices, vh):
             if h != 'L': continue
             for e in evs:
-                if e.get('n'): e['n'] = [min(e['n'], key=lambda x: x['m'])]
+                if e.get('n'): e['n'] = [raise_into_staff(min(e['n'], key=lambda x: x['m']))]
             out.append(evs)
         return out, ['L'] * len(out)
     # treble: if a melody (non-triplet) voice exists, keep only it; else keep triplets

@@ -194,6 +194,9 @@ const Song = (() => {
         for (const v of keep) for (const e of v.ev) {
           if (!e.n || !e.n.length) continue;
           const pick = staff === 'R' ? e.n.reduce((a, b) => (b.m > a.m ? b : a)) : e.n.reduce((a, b) => (b.m < a.m ? b : a));
+          if (staff === 'L') { // move very low bass notes up into the staff
+            while (pick.m < 41) { const [nm, oc] = pick.k.split('/'); pick.m += 12; pick.k = nm + '/' + (+oc + 1); }
+          }
           e.n = [pick];
         }
         ms[staff] = keep;
