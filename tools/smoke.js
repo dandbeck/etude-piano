@@ -12,7 +12,7 @@ const OUT = process.env.OUT || '/tmp';
   await page.route('**/vexflow@4.2.3/**', r => r.fulfill({ path: VF, contentType: 'application/javascript' }));
   await page.goto('file://' + path.resolve(__dirname, '../dist/etude.html'));
   await page.screenshot({ path: OUT + '/lib.png' });
-  for (const idx of [0, 1]) {
+  for (const idx of [0, 1, 2, 3]) {
     await page.evaluate(i => window.__etude.openSong(window.__etude.builtIn[i]), idx);
     await page.waitForTimeout(300);
     await page.screenshot({ path: OUT + `/song${idx}.png` });

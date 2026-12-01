@@ -203,19 +203,32 @@
   // Orange = a note of the song is sounding at the cursor: lit from its start for exactly its length,
   // so you can see how long to hold it. In wait mode the notes to play now are lit too.
   let soundingKeys = new Set();
+  // the step to play next in tempo modes: the first one that has not started yet (or only just started)
+  function nextStepIndex() {
+    let i = stepIdx;
+    while (i < stepsArr.length && stepsArr[i].time < pos - 0.02) i++;
+    return i;
+  }
+  // Key colours from the song:
+  //  bright orange ("next") = the note(s) to play next, both hands together, in time order;
+  //  pale orange ("hold")   = notes already started that are still sounding: keep holding them.
   function paintSounding() {
-    const now = new Set();
+    const next = new Set(), hold = new Set();
     if (song) {
+      const ns = mode === 'wait' ? stepsArr[stepIdx] : stepsArr[nextStepIndex()];
+      if (ns) for (const n of ns.notes) if (!(mode === 'wait' && satisfied.has(n.i))) next.add(n.midi);
       for (const n of song.notes) {
         if (n.time > pos + 1e-3) break;
-        if (pos < n.time + n.dur - 1e-3) now.add(n.midi);
+        if (pos < n.time + n.dur - 1e-3 && !next.has(n.midi)) hold.add(n.midi);
       }
-      if (mode === 'wait') { const s = stepsArr[stepIdx]; if (s) for (const n of s.notes) now.add(n.midi); }
-      if (mode !== 'wait' && pos < countInUntil) now.clear();
+      if (mode === 'wait') { const s = stepsArr[stepIdx]; if (s) for (const n of s.notes) if (satisfied.has(n.i)) hold.add(n.midi); }
+      if (mode !== 'wait' && pos < countInUntil) hold.clear();
     }
-    for (const m of soundingKeys) if (!now.has(m)) { const el = keyEls.get(m); if (el) el.classList.remove('auto'); }
-    for (const m of now) { const el = keyEls.get(m); if (el) el.classList.add('auto'); }
-    soundingKeys = now;
+    for (const el of keyEls.values()) {
+      const m = +el.dataset.m;
+      el.classList.toggle('next', next.has(m));
+      el.classList.toggle('hold', hold.has(m) && !next.has(m));
+    }
   }
 
   // ---------------- Hands ----------------
@@ -265,14 +278,10 @@
       const cur = stepsArr[stepIdx]; if (cur) cur.notes.forEach(n => { if (!satisfied.has(n.i)) res.push({ n, soon: false }); });
       const nx = stepsArr[stepIdx + 1]; if (nx) nx.notes.forEach(n => res.push({ n, soon: true }));
     } else {
-      const beatsAhead = 1.0;
-      for (const s of stepsArr) {
-        if (s.time + 0.05 < pos) continue;
-        if (s.time > pos + beatsAhead * 2) break;
-        const soon = s.time > pos + 0.5;
-        s.notes.forEach(n => res.push({ n, soon }));
-        if (res.length > 10) break;
-      }
+      // one "next" group across both hands (notes that start together), then the group after it
+      const i = nextStepIndex();
+      if (stepsArr[i]) stepsArr[i].notes.forEach(n => res.push({ n, soon: false }));
+      if (stepsArr[i + 1]) stepsArr[i + 1].notes.forEach(n => res.push({ n, soon: true }));
     }
     return res;
   }

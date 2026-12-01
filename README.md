@@ -27,6 +27,8 @@ python3 tools/kern2json.py sonata14-1.krn songs/moonlight-easy.json --id moonlig
 python3 tools/build.py
 ```
 
+The D-minor versions use the same commands with `--transpose m2` (up a semitone from C-sharp minor).
+
 ## Credits
 
 Piano sound: Salamander Grand Piano V3 by Alexander Holm (CC BY 3.0), via the Tone.js audio repository.

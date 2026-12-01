@@ -44,8 +44,11 @@ def main():
     ap.add_argument('--level', default='advanced'); ap.add_argument('--measures', default=None)
     ap.add_argument('--easy', action='store_true'); ap.add_argument('--bpm', type=float, default=None)
     ap.add_argument('--source', default='')
+    ap.add_argument('--transpose', default=None, help="music21 interval, e.g. 'm2' (C# minor -> D minor)")
     a = ap.parse_args()
     s = converter.parse(a.src)
+    if a.transpose:
+        s = s.transpose(a.transpose)
     parts = list(s.parts)
     staves = {'R': parts[0], 'L': parts[1]}
     m0, m1 = (1, 10**6)
