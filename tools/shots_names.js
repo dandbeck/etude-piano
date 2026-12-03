@@ -35,7 +35,7 @@ const VF = process.env.VF, OUT = process.env.OUT || '/tmp';
   await page.click('#closeSound'); await page.waitForTimeout(200);
   console.log('solfege', JSON.stringify(await text()));
   await page.screenshot({ path: OUT + '/names-solfege.png' });
-  await page.click('#soundBtn'); await page.selectOption('#optNameDelay', '1000'); await page.selectOption('#optKeyLabels', 'c'); await page.click('#closeSound');
+  await page.click('#soundBtn'); await page.check('#optNameDelay'); await page.selectOption('#optKeyLabels', 'c'); await page.click('#closeSound');
   await advance(1); await page.waitForTimeout(100);
   console.log('delay-before', JSON.stringify(await text()));
   await page.screenshot({ path: OUT + '/names-delay-hidden.png' });

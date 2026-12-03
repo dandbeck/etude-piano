@@ -742,8 +742,8 @@
     $(id).onchange = () => { opts[k] = $(id).checked; saveOpts(); if (k === 'names') { setNamesBtn(); if (song) layoutAll(); } };
   }
   const redrawNames = () => { nameTarget = ''; setNamesBtn(); if (song) { buildKeyboard(); setupHands(); drawMarkers(); } };
-  $('optNameDelay').value = String(opts.nameDelay);
-  $('optNameDelay').onchange = () => { opts.nameDelay = +$('optNameDelay').value; saveOpts(); redrawNames(); };
+  $('optNameDelay').checked = opts.nameDelay > 0;
+  $('optNameDelay').onchange = () => { opts.nameDelay = $('optNameDelay').checked ? 1000 : 0; saveOpts(); redrawNames(); };
   $('optSolfege').value = opts.solfege ? '1' : '0';
   $('optSolfege').onchange = () => { opts.solfege = $('optSolfege').value === '1'; saveOpts(); redrawNames(); };
   $('optKeyLabels').value = opts.keyLabels;
