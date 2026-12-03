@@ -70,7 +70,8 @@ button,select{font:inherit;color:inherit}
 .stat b{color:var(--ink)}
 .spacer{flex:1}
 
-#scoreWrap{flex:1 1 0;min-height:0;position:relative;overflow-x:auto;overflow-y:hidden;background:var(--score-bg);-webkit-overflow-scrolling:touch}
+#scoreArea{flex:1 1 0;min-height:0;position:relative;display:flex}
+#scoreWrap{flex:1 1 0;min-width:0;position:relative;overflow-x:auto;overflow-y:hidden;background:var(--score-bg);-webkit-overflow-scrolling:touch}
 #score{position:relative;height:100%;display:flex;align-items:center}
 #score svg{display:block}
 #cursor{position:absolute;top:0;bottom:0;width:3px;background:rgba(59,111,216,.55);border-radius:2px;pointer-events:none;transform:translateX(-1px)}
@@ -107,6 +108,22 @@ button,select{font:inherit;color:inherit}
 @keyframes chordShake{0%,100%{margin-left:0}25%{margin-left:-5px}75%{margin-left:5px}}
 .mark.soon{opacity:.45;transform:translateX(-50%) scale(.8)}
 
+/* note names: faint names on every white key (optional), a big name on each key to play now,
+   and a large readout over the part of the score already played */
+.key .lab.all{color:#a9a59c}
+.kname{position:absolute;z-index:5;top:4px;transform:translateX(-50%);min-width:22px;padding:1px 5px;border-radius:7px;background:#fff;color:#1d1f24;border:2px solid #b4520c;font-weight:800;font-size:15px;line-height:18px;text-align:center;white-space:nowrap;pointer-events:none;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.kname.b{background:#1d1f24;color:#fff}
+.kname sub,.nb sub{font-size:.6em;font-weight:600;vertical-align:baseline;position:relative;top:.25em;margin-left:1px;opacity:.75}
+#nameBox{position:absolute;left:max(8px,env(safe-area-inset-left));top:8px;z-index:4;display:flex;flex-direction:column;gap:2px;background:rgba(255,253,248,.93);border:1px solid #dcd8cf;border-radius:12px;padding:4px 12px;box-shadow:0 2px 8px rgba(0,0,0,.18);pointer-events:none;color:#1d1f24}
+#nameBox:empty{display:none}
+.nb{display:flex;align-items:center;gap:8px;font-size:30px;font-weight:800;line-height:1.1;letter-spacing:.01em}
+.nb .h{font-size:11px;font-weight:700;color:#fff;border-radius:5px;padding:1px 5px;letter-spacing:0}
+.nb.R .h{background:var(--rh)} .nb.L .h{background:var(--lh)}
+.nb .plus{color:#9a958b;font-weight:600;font-size:.7em}
+.nb .q{color:#b8b3a8}
+#namesBtn{font-weight:800;font-size:12px;width:auto;padding:0 8px;letter-spacing:.02em}
+#namesBtn.on{background:var(--accent);border-color:var(--accent);color:#fff}
+
 /* dialogs */
 .sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center;z-index:20;padding:16px}
 .sheet .box{background:var(--panel);border-radius:14px;max-width:520px;width:100%;max-height:90vh;overflow:auto;padding:18px;box-shadow:0 10px 40px rgba(0,0,0,.35)}
@@ -130,6 +147,8 @@ button,select{font:inherit;color:inherit}
   .hand{width:64px}.hand svg{width:58px}
   .icon{width:30px;height:28px}
   .seg button{padding:4px 8px}
+  .nb{font-size:24px}
+  .kname{top:3px;font-size:13px;line-height:16px;min-width:19px;padding:0 4px}
 }
 </style>
 </head>
@@ -166,10 +185,11 @@ button,select{font:inherit;color:inherit}
     <button class="icon" id="restartBtn" title="Back to start" aria-label="Restart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v5h5"/></svg></button>
     <span class="stat" id="stat"></span>
     <span class="spacer"></span>
-    <button class="icon" id="soundBtn" title="Sound options" aria-label="Sound options"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg></button>
+    <button class="icon" id="namesBtn" title="Show note names (N)" aria-label="Show note names" aria-pressed="false">C D E</button>
+    <button class="icon" id="soundBtn" title="Sound and note name options" aria-label="Sound options"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg></button>
     <button class="icon" id="connBtn" title="Connect piano" aria-label="Connect piano"><span class="dot" id="barDot"></span></button>
   </div>
-  <div id="scoreWrap"><div id="score"></div><div id="msg" style="opacity:0"></div></div>
+  <div id="scoreArea"><div id="scoreWrap"><div id="score"></div><div id="msg" style="opacity:0"></div></div><div id="nameBox" aria-live="polite"></div></div>
   <div class="lower" id="lower">
     <div class="hand" id="handL"></div>
     <div id="kbWrap"><div id="keyboard"></div></div>
@@ -198,7 +218,18 @@ button,select{font:inherit;color:inherit}
   <label><input type="checkbox" id="optGuide"> Play my part too (guide)</label>
   <label><input type="checkbox" id="optEcho"> Also play a sound for keys pressed on the piano (turn on if your piano is muted)</label>
   <label><input type="checkbox" id="optMetro"> Metronome click</label>
-  <label><input type="checkbox" id="optLabels" checked> Note names on keys</label>
+  <h2 style="margin-top:16px">Note names</h2>
+  <label><input type="checkbox" id="optNames" checked> Show the name of each note to play (big, and on its key)</label>
+  <label><input type="checkbox" id="optNameDelay"> Let me name it first (show "?" and reveal the name after 1 second)</label>
+  <label>Names <select id="optSolfege">
+    <option value="0">C D E F G A B</option>
+    <option value="1">Do Re Mi Fa Sol La Si</option>
+  </select></label>
+  <label>Other keys <select id="optKeyLabels">
+    <option value="c">label only the Cs</option>
+    <option value="all">label every white key (faint)</option>
+    <option value="none">no labels</option>
+  </select></label>
   <label>Chords (Wait mode): notes must start within <select id="optChord">
     <option value="100">100 ms (strict)</option>
     <option value="150">150 ms (normal)</option>
