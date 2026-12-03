@@ -1385,6 +1385,25 @@ const Hands = (() => {
 
   function saveOpts() { Object.assign(opts, { mode, hands }); store.set('opts', opts); }
 
+  // ---------------- Keep the screen on ----------------
+  // While a song is open, hold a screen wake lock so the phone doesn't dim mid-practice
+  // (you play on the piano, not the screen, so the OS sees no activity). The browser drops
+  // the lock whenever the page is hidden, so take it again when it comes back.
+  let wakeLock = null, wantWake = false;
+  async function grabWake() {
+    if (!wantWake || wakeLock || !('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+    try {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+      if (!wantWake) releaseWake();
+    } catch (e) { wakeLock = null; }
+  }
+  function releaseWake() { const l = wakeLock; wakeLock = null; if (l) l.release().catch(() => {}); }
+  function keepAwake(on) { wantWake = on; if (on) grabWake(); else releaseWake(); }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') grabWake(); });
+  // some browsers only grant it after a tap: retry on the next tap if it isn't held yet
+  document.addEventListener('pointerdown', () => { if (wantWake && !wakeLock) grabWake(); }, true);
+
   function openSong(s) {
     song = Song.prepare(JSON.parse(JSON.stringify(s)));
     $('library').classList.add('hidden');
@@ -1393,6 +1412,7 @@ const Hands = (() => {
     setSeg('modeSeg', 'mode', mode); setSeg('handSeg', 'hands', hands);
     layoutAll();
     reset();
+    keepAwake(true);
     if (!Input.devices().length) showToast('Tap the dot (top right) to connect your piano', 3500);
   }
 
@@ -1841,7 +1861,7 @@ const Hands = (() => {
   }
   $('playBtn').onclick = () => { if (playing) stop(); else start(); };
   $('restartBtn').onclick = () => { song.notes.forEach(n => delete n._hit); reset(); };
-  $('backBtn').onclick = () => { stop(); $('player').classList.add('hidden'); $('library').classList.remove('hidden'); song = null; };
+  $('backBtn').onclick = () => { stop(); keepAwake(false); $('player').classList.add('hidden'); $('library').classList.remove('hidden'); song = null; };
   $('scoreWrap').addEventListener('click', e => {
     if (!layout || playing) return;
     const r = $('score').getBoundingClientRect();
