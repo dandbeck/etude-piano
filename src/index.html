@@ -100,6 +100,11 @@ button,select{font:inherit;color:inherit}
 .key.pressed.miss{background:var(--bad)!important}
 .mark{position:absolute;z-index:4;width:22px;height:22px;border-radius:50%;color:#fff;font-weight:700;font-size:13px;display:grid;place-items:center;transform:translateX(-50%);pointer-events:none;box-shadow:0 1px 2px rgba(0,0,0,.35)}
 .mark.R{background:var(--rh)} .mark.L{background:var(--lh)}
+/* chord in wait mode: a bracket over the keys that must be struck together */
+.chordbar{position:absolute;z-index:4;top:1px;height:12px;border:2px solid var(--on);border-bottom:none;border-radius:6px 6px 0 0;pointer-events:none;min-width:14px;transform:translateX(0)}
+.chordbar span{position:absolute;left:50%;top:3px;transform:translateX(-50%);background:var(--on);color:#fff;font-size:10px;font-weight:700;padding:0 5px;border-radius:7px;white-space:nowrap;line-height:14px}
+.chordbar.shake{animation:chordShake .35s}
+@keyframes chordShake{0%,100%{margin-left:0}25%{margin-left:-5px}75%{margin-left:5px}}
 .mark.soon{opacity:.45;transform:translateX(-50%) scale(.8)}
 
 /* dialogs */
@@ -194,6 +199,12 @@ button,select{font:inherit;color:inherit}
   <label><input type="checkbox" id="optEcho"> Also play a sound for keys pressed on the piano (turn on if your piano is muted)</label>
   <label><input type="checkbox" id="optMetro"> Metronome click</label>
   <label><input type="checkbox" id="optLabels" checked> Note names on keys</label>
+  <label>Chords (Wait mode): notes must start within <select id="optChord">
+    <option value="100">100 ms (strict)</option>
+    <option value="150">150 ms (normal)</option>
+    <option value="250">250 ms (relaxed)</option>
+    <option value="0">no limit, one at a time is fine</option>
+  </select></label>
   <div class="actions"><button class="btn primary" id="closeSound">Done</button></div>
 </div></div>
 

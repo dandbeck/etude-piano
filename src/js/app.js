@@ -112,6 +112,7 @@
 
   // ---------------- Player state ----------------
   const opts = store.get('opts', { accomp: true, guide: false, echo: false, metro: false, labels: true, mode: 'wait', hands: 'B' });
+  if (opts.chordWin == null) opts.chordWin = 150; // ms allowed between the first and last note of a chord (0 = one at a time is fine)
   let song = null, layout = null, stepsArr = [], keyEls = new Map(), kbRange = [48, 72];
   let mode = opts.mode, hands = opts.hands;
   let playing = false, pos = 0; // pos in quarters
@@ -341,7 +342,7 @@
   function drawMarkers() {
     paintSounding();
     const kb = $('keyboard');
-    kb.querySelectorAll('.mark').forEach(m => m.remove());
+    kb.querySelectorAll('.mark,.chordbar').forEach(m => m.remove());
     const anchors = { L: [], R: [] }, soonA = { L: [], R: [] };
     const seen = new Set();
     for (const { n, soon } of upcomingNotes()) {
@@ -356,6 +357,18 @@
       mk.style.left = el._cx + '%';
       mk.style.top = Song.isBlack(n.midi) ? 'calc(62% - 26px)' : 'calc(100% - 28px)';
       kb.appendChild(mk);
+    }
+    const cs = mode === 'wait' && stepsArr[stepIdx];
+    if (isChordStep(cs)) {
+      const xs = stepPitches(cs).map(p => keyEls.get(p)).filter(Boolean).map(el => el._cx);
+      if (xs.length > 1) {
+        const lo = Math.min(...xs), hi = Math.max(...xs);
+        const bar = document.createElement('div');
+        bar.className = 'chordbar';
+        bar.style.left = lo + '%'; bar.style.width = (hi - lo) + '%';
+        bar.innerHTML = `<span>together ×${xs.length}</span>`;
+        kb.appendChild(bar);
+      }
     }
     if (hands3) for (const h of ['L', 'R']) {
       // position on the notes to play now; otherwise move ahead to the next ones
@@ -408,6 +421,7 @@
     stepIdx = stepsArr.findIndex(s => s.time >= pos - 1e-6); if (stepIdx < 0) stepIdx = stepsArr.length;
     if (mode === 'wait' && stepsArr[stepIdx]) pos = stepsArr[stepIdx].time;
     satisfied = new Set();
+    clearTimeout(chordTimer); chordT.clear(); chordFailed = false;
     paintScoreStates();
     refreshVisuals(true);
   }
@@ -537,10 +551,16 @@
     updateStat();
   });
 
+  // Chords in wait mode: every note of the step must be struck together, i.e. all note-ons within
+  // opts.chordWin ms of each other. Holding one key and adding the other later does not count.
+  let chordT = new Map(), chordTimer = 0, chordFailed = false;
+  const stepPitches = s => [...new Set(s.notes.map(n => n.midi))];
+  const isChordStep = s => !!s && opts.chordWin > 0 && stepPitches(s).length > 1;
   function onWaitPress(m) {
     if (!playing) { start(); }
     const s = stepsArr[stepIdx];
     if (!s) return;
+    if (isChordStep(s) && s.notes.some(n => n.midi === m)) return onChordPress(s, m);
     const match = s.notes.filter(n => n.midi === m && !satisfied.has(n.i));
     if (match.length) {
       match.forEach(n => { satisfied.add(n.i); markEvent(n.ev, 'hit'); pulseFinger(n); });
@@ -556,9 +576,36 @@
       s.notes.forEach(n => { if (!satisfied.has(n.i) && n.ev._state !== 'hit') markEvent(n.ev, 'miss'); });
     }
   }
+  function onChordPress(s, m) {
+    const now = performance.now(), win = opts.chordWin;
+    for (const [k, t] of chordT) if (now - t > win) chordT.delete(k);
+    chordT.set(m, now);
+    flashKey(m, 'hit', 60000);
+    const need = stepPitches(s);
+    if (need.every(p => chordT.has(p))) {
+      clearTimeout(chordTimer); chordT.clear();
+      for (const n of s.notes) { satisfied.add(n.i); markEvent(n.ev, 'hit'); pulseFinger(n); }
+      stats.hit += need.length;
+      advanceWait();
+      return;
+    }
+    // not complete yet: if the rest do not arrive within the window, the attempt fails
+    if (chordT.size === 1) {
+      clearTimeout(chordTimer);
+      const idx = stepIdx;
+      chordTimer = setTimeout(() => {
+        if (stepIdx !== idx || !chordT.size) return;
+        chordT.clear();
+        if (!chordFailed) { chordFailed = true; stats.wrong++; updateStat(); }
+        showToast(need.length === 2 ? "Play both notes together" : `Play all ${need.length} notes together`, 1800);
+        const el = $('keyboard').querySelector('.chordbar'); if (el) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); }
+      }, win + 15);
+    }
+  }
   function advanceWait() {
     const t0 = stepsArr[stepIdx].time;
     stepIdx++; satisfied = new Set();
+    clearTimeout(chordTimer); chordT.clear(); chordFailed = false;
     const t1 = stepsArr[stepIdx] ? stepsArr[stepIdx].time : song.total;
     autoBetween(t0, t1);
     if (stepIdx >= stepsArr.length) { pos = song.total; setTimeout(finish, 300); return; }
@@ -617,6 +664,8 @@
     $(id).checked = !!opts[k];
     $(id).onchange = () => { opts[k] = $(id).checked; saveOpts(); if (k === 'labels' && song) buildKeyboard(), drawMarkers(); };
   }
+  $('optChord').value = String(opts.chordWin);
+  $('optChord').onchange = () => { opts.chordWin = +$('optChord').value; saveOpts(); clearTimeout(chordTimer); chordT.clear(); if (song) drawMarkers(); };
   $('soundBtn').onclick = () => $('soundSheet').classList.remove('hidden');
   $('closeSound').onclick = () => $('soundSheet').classList.add('hidden');
   $('doneAgain').onclick = () => { $('doneSheet').classList.add('hidden'); song.notes.forEach(n => delete n._hit); reset(); };
