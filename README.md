@@ -7,6 +7,7 @@ A free piano practice web app for Chrome on Android (also works in desktop Chrom
 - Three modes: **Wait** (the music waits for the right keys), **100%** (original tempo), **50%** (half speed). The app plays the hand you are not practising.
 - Practise **left hand, right hand or both**.
 - On-screen **keyboard** lights up what you press (green right, red wrong) and marks the next keys with finger numbers; **hand diagrams** show which finger to use.
+- **Note names**: the name of each note to play next is printed on its key and shown large in the corner of the score (spelled as written, e.g. B♭ in D minor). Toggle with the **C D E** button or the N key. Options (speaker button): show the name after 1 or 2 seconds so you can name it yourself first, letter names or Do Re Mi, and faint names on every white key.
 - **Library** of public-domain songs with easy and advanced versions, plus **import** of your own MIDI or uncompressed MusicXML files (stored only on your device; an easy version is generated automatically).
 
 ## Layout

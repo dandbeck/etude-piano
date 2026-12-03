@@ -112,7 +112,14 @@
 
   // ---------------- Player state ----------------
   const opts = store.get('opts', { accomp: true, guide: false, echo: false, metro: false, labels: true, mode: 'wait', hands: 'B' });
+  // note names: opts.names on/off, shown after opts.nameDelay ms (0 = right away), letters or solfège,
+  // and which other keys carry a faint name (keyLabels: 'c' | 'all' | 'none'; older 'labels' flag migrates)
+  if (opts.names == null) opts.names = true;
+  if (opts.nameDelay == null) opts.nameDelay = 0;
+  if (opts.solfege == null) opts.solfege = false;
+  if (opts.keyLabels == null) opts.keyLabels = opts.labels === false ? 'none' : 'c';
   if (opts.chordWin == null) opts.chordWin = 150; // ms allowed between the first and last note of a chord (0 = one at a time is fine)
+  let scoreOff = 0; // px of room left of the score for the note-name readout
   let song = null, layout = null, stepsArr = [], keyEls = new Map(), kbRange = [48, 72];
   let mode = opts.mode, hands = opts.hands;
   let playing = false, pos = 0; // pos in quarters
@@ -163,7 +170,10 @@
     const h = wrap.clientHeight || 220;
     Score.heightFor(song);
     layout = Score.render($('score'), song, h - 4); // fits the score to the available height
-    $('score').style.width = layout.width + 'px';
+    // with note names on, start the music to the right of the name readout so it never hides the clef or key
+    scoreOff = opts.names ? Math.min(140, Math.round(wrap.clientWidth * 0.16)) : 0;
+    layout.svg.style.marginLeft = scoreOff + 'px';
+    $('score').style.width = layout.width + scoreOff + 'px';
     let cur = document.getElementById('cursor');
     if (!cur) { cur = document.createElement('div'); cur.id = 'cursor'; }
     $('score').appendChild(cur);
@@ -191,7 +201,10 @@
       if (!Song.isBlack(m)) {
         el.className = 'key w';
         el.style.left = (wi * ww) + '%'; el.style.width = ww + '%';
-        if (opts.labels && m % 12 === 0) { const l = document.createElement('span'); l.className = 'lab'; l.textContent = 'C' + (m / 12 - 1); el.appendChild(l); }
+        if (opts.keyLabels === 'all' || (opts.keyLabels === 'c' && m % 12 === 0)) {
+          const l = document.createElement('span'); l.className = 'lab' + (m % 12 ? ' all' : '');
+          l.innerHTML = m % 12 ? letterName(m) : nameHtml(keyName(m)); el.appendChild(l);
+        }
         el._cx = (wi + 0.5) * ww;
         wi++;
       } else {
@@ -291,6 +304,53 @@
     root.style.opacity = (hands === 'B' || hands === side) ? 1 : 0.35;
   }
 
+  // ---------------- Note names ----------------
+  const LETTER = { c: 'C', d: 'D', e: 'E', f: 'F', g: 'G', a: 'A', b: 'B' };
+  const SOLFEGE = { c: 'Do', d: 'Re', e: 'Mi', f: 'Fa', g: 'Sol', a: 'La', b: 'Si' };
+  const ACC = { '': '', n: '', '#': '♯', '##': '𝄪', b: '♭', bb: '𝄫' };
+  // { name, oct } from the spelling in the score ("c#/4"), so a D-minor B-flat reads B♭, not A♯.
+  // Octaves: C4 is middle C. Solfège uses the Spanish / French count, where middle C is Do3.
+  function keyName(m, spelled) {
+    let letter, acc, oct;
+    const k = spelled && /^([a-g])(#{1,2}|b{1,2}|n)?\/(-?\d+)/i.exec(spelled);
+    if (k) { letter = k[1].toLowerCase(); acc = (k[2] || '').toLowerCase(); oct = +k[3]; }
+    else { const nm = NAMES[m % 12]; letter = nm[0].toLowerCase(); acc = nm[1] || ''; oct = Math.floor(m / 12) - 1; }
+    return { name: (opts.solfege ? SOLFEGE : LETTER)[letter] + ACC[acc], oct: opts.solfege ? oct - 1 : oct };
+  }
+  const letterName = m => keyName(m).name;
+  const nameHtml = (k, withOct = true) => k.name + (withOct ? `<sub>${k.oct}</sub>` : '');
+  const noteKeyName = n => keyName(n.midi, n.n && n.n.k);
+  // hide the names until nameDelay has passed on the current target, so you can try to name it first
+  let nameTarget = '', nameSince = 0, nameTimer = 0;
+  function namesVisible(targetId) {
+    if (!opts.names) return false;
+    if (targetId !== nameTarget) {
+      nameTarget = targetId; nameSince = performance.now(); clearTimeout(nameTimer);
+      if (opts.nameDelay > 0) nameTimer = setTimeout(() => { if (song) drawMarkers(); }, opts.nameDelay + 20);
+    }
+    return opts.nameDelay <= 0 || performance.now() - nameSince >= opts.nameDelay;
+  }
+  let nameBoxHtml = null;
+  // big readout of the notes to play now, one row per hand, low to high ("C + E")
+  function drawNameBox(cur, show) {
+    let html = '';
+    if (opts.names && cur.length) {
+      for (const h of ['R', 'L']) {
+        const ns = cur.filter(n => n.hand === h).sort((a, b) => a.midi - b.midi);
+        const uniq = ns.filter((n, i) => i === 0 || n.midi !== ns[i - 1].midi);
+        if (!uniq.length) continue;
+        const parts = uniq.map(n => show ? `<span>${nameHtml(noteKeyName(n))}</span>` : '<span class="q">?</span>');
+        html += `<div class="nb ${h}"><span class="h" title="${h === 'R' ? 'Right hand' : 'Left hand'}">${h}</span>${parts.join('<span class="plus">+</span>')}</div>`;
+      }
+    }
+    if (html !== nameBoxHtml) { nameBoxHtml = html; $('nameBox').innerHTML = html; }
+  }
+  function setNamesBtn() {
+    const b = $('namesBtn'); if (!b) return;
+    b.classList.toggle('on', !!opts.names); b.setAttribute('aria-pressed', String(!!opts.names));
+    b.textContent = opts.solfege ? 'Do Re' : 'C D E';
+  }
+
   // ---------------- Hint markers on keys ----------------
   function upcomingNotes() {
     // returns [{note, soon:boolean}] for the current target and the next one
@@ -342,10 +402,26 @@
   function drawMarkers() {
     paintSounding();
     const kb = $('keyboard');
-    kb.querySelectorAll('.mark,.chordbar').forEach(m => m.remove());
+    kb.querySelectorAll('.mark,.chordbar,.kname').forEach(m => m.remove());
     const anchors = { L: [], R: [] }, soonA = { L: [], R: [] };
     const seen = new Set();
-    for (const { n, soon } of upcomingNotes()) {
+    const up = upcomingNotes();
+    const cur = up.filter(u => !u.soon).map(u => u.n);
+    const tIdx = mode === 'wait' ? stepIdx : nextStepIndex();
+    const show = cur.length > 0 && namesVisible(mode + ':' + hands + ':' + tIdx);
+    drawNameBox(cur, show);
+    if (show) {
+      const named = new Set();
+      for (const n of cur) {
+        const el = keyEls.get(n.midi); if (!el || named.has(n.midi)) continue; named.add(n.midi);
+        const t = document.createElement('div');
+        t.className = 'kname' + (Song.isBlack(n.midi) ? ' b' : '');
+        t.textContent = noteKeyName(n).name;
+        t.style.left = el._cx + '%';
+        kb.appendChild(t);
+      }
+    }
+    for (const { n, soon } of up) {
       if (n.finger) (soon ? soonA : anchors)[n.hand].push({ f: n.finger, midi: n.midi, active: !soon });
       const key = n.midi + (soon ? 's' : '');
       if (seen.has(n.midi)) continue; seen.add(n.midi);
@@ -396,7 +472,7 @@
   }
   function refreshVisuals(jump) {
     if (!layout) return;
-    const x = layout.xAt(pos);
+    const x = layout.xAt(pos) + scoreOff;
     const cur = $('cursor'); cur.style.left = x + 'px';
     const wrap = $('scoreWrap');
     const target = Math.max(0, x - wrap.clientWidth * 0.3);
@@ -651,19 +727,30 @@
   $('scoreWrap').addEventListener('click', e => {
     if (!layout || playing) return;
     const r = $('score').getBoundingClientRect();
-    const t = layout.timeAtX(e.clientX - r.left);
+    const t = layout.timeAtX(e.clientX - r.left - scoreOff);
     const ms = song.measures.find(m => t >= m.start - 1e-6 && t < m.start + m.len);
     song.notes.forEach(n => delete n._hit);
     reset(ms ? ms.start : t);
   });
+  window.addEventListener('keydown', e => { if (e.code === 'KeyN' && !e.repeat && !e.ctrlKey && !e.metaKey && song && !$('player').classList.contains('hidden')) toggleNames(); });
   window.addEventListener('keydown', e => { if (e.code === 'Space' && song && !$('player').classList.contains('hidden')) { e.preventDefault(); $('playBtn').click(); } });
 
   // sound sheet
-  const optMap = { optAccomp: 'accomp', optGuide: 'guide', optEcho: 'echo', optMetro: 'metro', optLabels: 'labels' };
+  const optMap = { optAccomp: 'accomp', optGuide: 'guide', optEcho: 'echo', optMetro: 'metro', optNames: 'names' };
   for (const [id, k] of Object.entries(optMap)) {
     $(id).checked = !!opts[k];
-    $(id).onchange = () => { opts[k] = $(id).checked; saveOpts(); if (k === 'labels' && song) buildKeyboard(), drawMarkers(); };
+    $(id).onchange = () => { opts[k] = $(id).checked; saveOpts(); if (k === 'names') { setNamesBtn(); if (song) layoutAll(); } };
   }
+  const redrawNames = () => { nameTarget = ''; setNamesBtn(); if (song) { buildKeyboard(); setupHands(); drawMarkers(); } };
+  $('optNameDelay').value = String(opts.nameDelay);
+  $('optNameDelay').onchange = () => { opts.nameDelay = +$('optNameDelay').value; saveOpts(); redrawNames(); };
+  $('optSolfege').value = opts.solfege ? '1' : '0';
+  $('optSolfege').onchange = () => { opts.solfege = $('optSolfege').value === '1'; saveOpts(); redrawNames(); };
+  $('optKeyLabels').value = opts.keyLabels;
+  $('optKeyLabels').onchange = () => { opts.keyLabels = $('optKeyLabels').value; saveOpts(); redrawNames(); };
+  const toggleNames = () => { opts.names = !opts.names; $('optNames').checked = opts.names; saveOpts(); setNamesBtn(); if (song) layoutAll(); showToast(opts.names ? 'Note names on' : 'Note names off', 1200); };
+  $('namesBtn').onclick = toggleNames;
+  setNamesBtn();
   $('optChord').value = String(opts.chordWin);
   $('optChord').onchange = () => { opts.chordWin = +$('optChord').value; saveOpts(); clearTimeout(chordTimer); chordT.clear(); if (song) drawMarkers(); };
   $('soundBtn').onclick = () => $('soundSheet').classList.remove('hidden');
