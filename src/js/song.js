@@ -205,6 +205,219 @@ const Song = (() => {
     return s;
   }
 
+  // ---------- level arranger (Beginner / Intermediate) ----------
+  // Works on any song (built-in source score or an import): the song is flattened to notes, reduced,
+  // and written back as notation. Both levels keep the whole song; they differ in what the hands play:
+  //   beginner      RH: melody only, one note at a time.  LH: one bass note per half bar (whole bar in 3/4, 6/8...).
+  //   intermediate  RH: melody, with a second note under it where the score has one.  LH: bass + up to two chord notes.
+  // No pedal anywhere.
+  const TPQ = 48; // ticks per quarter: covers 32nds and 16th-note triplets
+  const LEVEL_NAMES = { beginner: 'Beginner', intermediate: 'Intermediate', original: 'Original', easy: 'Easy', advanced: 'Advanced' };
+  const NAME_PC = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
+  const kPc = k => { const nm = k.split('/')[0]; let pc = NAME_PC[nm[0]]; for (const ch of nm.slice(1)) pc += ch === '#' ? 1 : ch === 'b' ? -1 : 0; return ((pc % 12) + 12) % 12; };
+  const kAt = (name, m) => { // spell midi m with letter+accidental `name`, choosing the matching octave
+    let oct = Math.floor(m / 12) - 1;
+    if (/^b#/.test(name)) oct -= 1; if (/^cb/.test(name)) oct += 1;
+    return name + '/' + oct;
+  };
+
+  function flatten(song) {
+    const out = []; const open = new Map();
+    for (const ms of song.measures) for (const staff of ['R', 'L']) for (const v of ms[staff] || []) for (const e of v.ev) {
+      if (e.rest || !e.n) continue;
+      const on = Math.round((ms.start + e.t) * TPQ), len = Math.max(1, Math.round(e.ql * TPQ));
+      for (const n of e.n) {
+        const key = v.hand + n.m;
+        const prev = open.get(key);
+        if (n.tie && prev && prev.on + prev.len >= on - 2) { prev.len = Math.max(prev.len, on + len - prev.on); continue; }
+        const x = { on, len, m: n.m, k: n.k, hand: v.hand };
+        out.push(x); open.set(key, x);
+      }
+    }
+    return out.sort((a, b) => a.on - b.on || b.m - a.m);
+  }
+
+  // melody = skyline of the right hand: a note is dropped if a higher RH note starts with it or is still sounding
+  function skyline(notes) {
+    const rh = notes.filter(n => n.hand === 'R');
+    const mel = rh.filter(x => !rh.some(y => y !== x && y.m > x.m && y.on <= x.on && x.on < y.on + y.len - 2));
+    const byOn = new Map();
+    for (const n of mel) if (!byOn.has(n.on) || byOn.get(n.on).m < n.m) byOn.set(n.on, n);
+    const line = [...byOn.values()].sort((a, b) => a.on - b.on).map(n => ({ ...n }));
+    line.forEach((n, i) => { if (i + 1 < line.length) n.len = Math.min(n.len, line[i + 1].on - n.on); });
+    return line;
+  }
+
+  function slotsOf(song) {
+    const out = [];
+    for (const ms of song.measures) {
+      const s = Math.round(ms.start * TPQ), L = Math.round(ms.len * TPQ);
+      const full = Math.round(song.time[0] * 4 / song.time[1] * TPQ);
+      const half = L === full && L >= 4 * TPQ && song.time[0] % 2 === 0;
+      if (half) { out.push([s, s + L / 2], [s + L / 2, s + L]); } else out.push([s, s + L]);
+    }
+    return out;
+  }
+
+  const raise = (n, floor) => { const x = { ...n }; while (x.m < floor) { x.m += 12; x.k = kAt(x.k.split('/')[0], x.m); } return x; };
+
+  function arrange(song, level) {
+    const notes = flatten(song);
+    const mel = skyline(notes);
+    const melSet = new Set(mel.map(n => n.on + ':' + n.m));
+    const R = [], L = [];
+    for (const n of mel) {
+      const x = { on: n.on, len: n.len, m: n.m, k: n.k };
+      R.push(x);
+      if (level === 'intermediate') {
+        const c = notes.filter(y => y.hand === 'R' && y.on === n.on && y.m <= n.m - 3 && y.m >= n.m - 9 && y.len >= n.len * 0.9)
+          .sort((a, b) => b.m - a.m)[0];
+        if (c) R.push({ on: n.on, len: n.len, m: c.m, k: c.k });
+      }
+    }
+    // a melody that lies very low (e.g. a theme in the bass register) moves up by octaves, bar by bar, so the hands don't cross
+    for (const ms of song.measures) {
+      const a = Math.round(ms.start * TPQ), b = a + Math.round(ms.len * TPQ);
+      const inBar = R.filter(n => n.on >= a && n.on < b);
+      if (!inBar.length) continue;
+      let shift = 0; while (Math.min(...inBar.map(n => n.m)) + shift < 52) shift += 12;
+      if (shift) for (const n of inBar) { n.m += shift; n.k = kAt(n.k.split('/')[0], n.m); }
+    }
+    const melLowAt = (s, e) => Math.min(127, ...R.filter(n => n.on < e && n.on + n.len > s).map(n => n.m));
+    let lastL = [];
+    for (const [s, e] of slotsOf(song)) {
+      const lh = notes.filter(n => n.hand === 'L' && n.on >= s && n.on < e);
+      if (!lh.length) { // nothing new: keep holding what the left hand still holds
+        if (notes.some(n => n.hand === 'L' && n.on < s && n.on + n.len > s)) for (const x of lastL) if (x.on + x.len === s) x.len = e - x.on;
+        continue;
+      }
+      lastL = [];
+      const first = Math.min(...lh.map(n => n.on));
+      const low = lh.reduce((a, b) => (b.m < a.m ? b : a));
+      // a high left hand is doubling the tune: no chord there
+      if (level === 'beginner' || low.m >= 57) { const b = raise(low, 41); lastL.push(L[L.push({ on: first, len: e - first, m: b.m, k: b.k }) - 1]); continue; }
+      const bass = raise(low, 43);
+      lastL.push(L[L.push({ on: first, len: e - first, m: bass.m, k: bass.k }) - 1]);
+      // chord colour: pitch classes sounding in the slot (not the melody, not the bass), weighted by time
+      const w = new Map(), spellOf = new Map();
+      for (const n of notes) {
+        const ov = Math.min(e, n.on + n.len) - Math.max(s, n.on);
+        if (ov <= 0 || melSet.has(n.on + ':' + n.m)) continue;
+        const pc = n.m % 12; if (pc === bass.m % 12) continue;
+        w.set(pc, (w.get(pc) || 0) + ov); if (!spellOf.has(pc)) spellOf.set(pc, n.k.split('/')[0]);
+      }
+      const max = Math.max(0, ...w.values());
+      const picked = [];
+      for (const [pc] of [...w.entries()].filter(([, v]) => v >= max * 0.3).sort((a, b) => b[1] - a[1])) {
+        const clash = q => { const d = Math.abs(q - pc) % 12; return d <= 2 || d >= 10; }; // no seconds in a beginner's chord
+        if (clash(bass.m % 12) || picked.some(p => clash(p))) continue;
+        picked.push(pc); if (picked.length === 2) break;
+      }
+      const melLow = melLowAt(s, e);
+      for (const pc of picked) {
+        let m = bass.m + 3; while (m % 12 !== pc) m++;
+        if (m >= melLow - 2) continue; // keep the hands apart
+        lastL.push(L[L.push({ on: first, len: e - first, m, k: kAt(spellOf.get(pc), m) }) - 1]);
+      }
+    }
+    const base = song.id.replace(/-(easy|advanced|original|beginner|intermediate)$/, '');
+    const out = { ...song, id: base + '-' + level, level, measures: writeMeasures(song, { R, L }) };
+    delete out.events; delete out.notes; delete out.range; delete out.total;
+    return out;
+  }
+
+  // ---------- notation writer: timed notes per hand -> measures/voices/events ----------
+  const VALS = [ // [ticks, d, dots, tuplet]
+    [192, 'w', 0], [144, 'h', 1], [96, 'h', 0], [72, 'q', 1], [48, 'q', 0], [36, '8', 1], [32, 'q', 0, 1], [24, '8', 0],
+    [18, '16', 1], [16, '8', 0, 1], [12, '16', 0], [8, '16', 0, 1], [6, '32', 0]];
+  function beatTicks(time) { return time[1] === 8 && time[0] % 3 === 0 && time[0] > 3 ? 72 : time[1] === 8 ? 24 : TPQ * 4 / time[1]; }
+  function pieces(pos, len, beat) {
+    const out = [];
+    while (len > 0) {
+      let span = len;
+      if (pos % beat) span = Math.min(len, beat - (pos % beat));
+      const ok = v => v[0] <= span && (v[0] <= beat || pos % beat === 0) && (!v[3] || pos % 16 === 0 || v[0] === 8 || v[0] === 16);
+      const v = VALS.find(v => ok(v) && (span - v[0]) % 2 === 0) || VALS.find(ok);
+      if (!v) { if (out.length) out[out.length - 1].extra = (out[out.length - 1].extra || 0) + len; break; }
+      out.push({ pos, v }); pos += v[0]; len -= v[0];
+    }
+    return out;
+  }
+  function writeMeasures(song, hands) {
+    const beat = beatTicks(song.time);
+    return song.measures.map(ms => {
+      const s = Math.round(ms.start * TPQ), L = Math.round(ms.len * TPQ);
+      const m = { num: ms.num, start: ms.start, len: ms.len, R: [], L: [] };
+      const placed = {};
+      for (const h of ['R', 'L']) {
+        // notes in this bar (pieces of notes that started earlier are tied)
+        const inBar = [];
+        for (const n of hands[h]) {
+          const a = Math.max(n.on, s), b = Math.min(n.on + n.len, s + L);
+          if (b <= a) continue;
+          inBar.push({ on: a - s, len: b - a, m: n.m, k: n.k, tie: n.on < s });
+        }
+        // chords = same onset + same length; greedy voices, highest first
+        const chords = new Map();
+        for (const n of inBar) { const key = n.on + ':' + n.len; if (!chords.has(key)) chords.set(key, { on: n.on, len: n.len, ns: [] }); chords.get(key).ns.push(n); }
+        const list = [...chords.values()].sort((a, b) => a.on - b.on || Math.max(...b.ns.map(x => x.m)) - Math.max(...a.ns.map(x => x.m)));
+        const voices = [];
+        for (const c of list) {
+          let v = voices.find(v => v.end <= c.on);
+          if (!v) { v = { end: 0, cs: [] }; voices.push(v); }
+          v.cs.push(c); v.end = c.on + c.len;
+        }
+        if (!voices.length) voices.push({ end: 0, cs: [] });
+        // a hand that sits entirely in the other staff's range is written on that staff (as printed scores do)
+        const ms_ = inBar.map(n => n.m);
+        const staff = !ms_.length ? h : h === 'R' && Math.max(...ms_) < 57 ? 'L' : h === 'L' && Math.min(...ms_) > 64 ? 'R' : h;
+        placed[h] = staff;
+        const vs = voices.map((v, vi) => {
+          const ev = []; let pos = 0;
+          const rest = (a, b) => { for (const p of pieces(a, b - a, beat)) ev.push({ t: p.pos / TPQ, d: p.v[1], ...(p.v[2] ? { dots: 1 } : {}), ...(p.v[3] ? { tup: [3, 2] } : {}), ql: p.v[0] / TPQ, rest: true }); };
+          for (const c of v.cs) {
+            if (c.on > pos && vi === 0) rest(pos, c.on);
+            pieces(c.on, c.len, beat).forEach((p, i) => {
+              const ns = c.ns.slice().sort((a, b) => a.m - b.m).filter((n, j, arr) => !j || arr[j - 1].m !== n.m)
+                .map(n => ({ m: n.m, k: n.k, ...((i > 0 || n.tie) ? { tie: 1 } : {}) }));
+              ev.push({ t: p.pos / TPQ, d: p.v[1], ...(p.v[2] ? { dots: 1 } : {}), ...(p.v[3] ? { tup: [3, 2] } : {}), ql: (p.v[0] + (p.extra || 0)) / TPQ, n: ns });
+            });
+            pos = c.on + c.len;
+          }
+          if (vi === 0 && pos < L) rest(pos, L);
+          return { hand: h, ev };
+        }).filter((v, vi) => vi === 0 || v.ev.length);
+        if (!inBar.length && placed.R === 'L' && h === 'L') continue; // the RH owns the bass staff this bar
+        m[staff].push(...(inBar.length || !m[staff].length ? vs : []));
+      }
+      for (const st of ['R', 'L']) if (!m[st].length) m[st].push({ hand: st, ev: [{ t: 0, d: 'w', ql: ms.len, rest: true }] });
+      return m;
+    });
+  }
+
+  // spell a MIDI pitch in a key: choose the sharp or flat name closest to the key on the line of fifths
+  const LOF_NAMES = ['fb', 'cb', 'gb', 'db', 'ab', 'eb', 'bb', 'f', 'c', 'g', 'd', 'a', 'e', 'b', 'f#', 'c#', 'g#', 'd#', 'a#', 'e#', 'b#'];
+  function spellIn(m, fifths, minor) {
+    const centre = fifths + (minor ? 3.5 : 2);
+    let best = null, bd = 1e9;
+    LOF_NAMES.forEach((nm, i) => { const lof = i - 8; if (((lof * 7) % 12 + 12) % 12 !== m % 12) return; const d = Math.abs(lof - centre) + (nm.length > 1 && Math.abs(lof - fifths - 2) <= 3 ? -0.1 : 0) ; if (d < bd) { bd = d; best = nm; } });
+    return kAt(best, m);
+  }
+  // notes [{on, len (ticks, TPQ per quarter), m, hand, k?}] -> song measures
+  function fromNotes(notes, meta) {
+    const bar = Math.round(meta.time[0] * 4 / meta.time[1] * TPQ);
+    const pick = meta.pickup || 0;
+    const end = Math.max(...notes.map(n => n.on + n.len));
+    const measures = [];
+    let s = 0, num = pick ? 0 : 1;
+    if (pick) { measures.push({ num: 0, start: 0, len: pick / TPQ }); s = pick; num = 1; }
+    while (s < end - 1) { measures.push({ num: num++, start: s / TPQ, len: bar / TPQ }); s += bar; }
+    const spelled = notes.map(n => ({ ...n, k: n.k || spellIn(n.m, meta.fifths || 0, meta.minor) }));
+    const song = { time: meta.time, measures };
+    song.measures = writeMeasures(song, { R: spelled.filter(n => n.hand === 'R'), L: spelled.filter(n => n.hand === 'L') });
+    return song.measures;
+  }
+
   // ---------- helpers for importers ----------
   const KEYS_BY_FIFTHS = { '-7': 'Cb', '-6': 'Gb', '-5': 'Db', '-4': 'Ab', '-3': 'Eb', '-2': 'Bb', '-1': 'F', 0: 'C', 1: 'G', 2: 'D', 3: 'A', 4: 'E', 5: 'B', 6: 'F#', 7: 'C#' };
   const SHARP = ['c', 'c#', 'd', 'd#', 'e', 'f', 'f#', 'g', 'g#', 'a', 'a#', 'b'];
@@ -419,5 +632,5 @@ const Song = (() => {
     };
   }
 
-  return { prepare, steps, makeEasy, fromMidi, fromMusicXml, isBlack, wpos, qlToDur, parseMidiFile };
+  return { prepare, steps, makeEasy, arrange, flatten, fromNotes, spellIn, TPQ, LEVEL_NAMES, fromMidi, fromMusicXml, isBlack, wpos, qlToDur, parseMidiFile };
 })();

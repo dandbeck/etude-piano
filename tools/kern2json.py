@@ -51,7 +51,7 @@ def main():
         s = s.transpose(a.transpose)
     parts = list(s.parts)
     staves = {'R': parts[0], 'L': parts[1]}
-    m0, m1 = (1, 10**6)
+    m0, m1 = (-10**6, 10**6)
     if a.measures:
         m0, m1 = map(int, a.measures.split('-'))
     ks = s.recurse().getElementsByClass(key.KeySignature).first()
@@ -62,15 +62,16 @@ def main():
     vfkeys = {0:'C',1:'G',2:'D',3:'A',4:'E',5:'B',6:'F#',7:'C#',-1:'F',-2:'Bb',-3:'Eb',-4:'Ab',-5:'Db',-6:'Gb',-7:'Cb'}
     bpm = a.bpm or (mm.getQuarterBPM() if mm else 80)
     measures = []
-    mlists = {h: {m.number: m for m in p.getElementsByClass('Measure')} for h, p in staves.items()}
-    nums = sorted(n for n in mlists['R'] if m0 <= n <= m1)
+    # measures by position (numbers can repeat once repeats are unfolded)
+    mlists = {h: dict(enumerate(p.getElementsByClass('Measure'))) for h, p in staves.items()}
+    nums = [i for i, m in mlists['R'].items() if m0 <= m.number <= m1]
     start = 0.0
     for num in nums:
-        meas = {'num': num, 'start': start}
+        meas = {'num': mlists['R'][num].number, 'start': start}
         mlen = None
         for h in ('R', 'L'):
             m = mlists[h].get(num)
-            mlen = mlen or float(m.barDuration.quarterLength)
+            mlen = mlen or float(m.duration.quarterLength or m.barDuration.quarterLength)
             vs = list(m.voices) or [m]
             voices = []
             for v in vs:
@@ -89,7 +90,8 @@ def main():
                 vh.append(hand)
             if a.easy:
                 voices, vh = simplify(voices, vh, h)
-            meas[h] = [{'hand': hh, 'ev': evs} for evs, hh in zip(voices, vh)]
+            meas[h] = [{'hand': hh, 'ev': evs} for evs, hh in zip(voices, vh)] or \
+                [{'hand': h, 'ev': [{'t': 0, 'd': 'w', 'ql': mlen, 'rest': True}]}]
         meas['len'] = mlen
         measures.append(meas)
         start += mlen

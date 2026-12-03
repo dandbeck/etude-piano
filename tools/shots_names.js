@@ -19,13 +19,13 @@ const VF = process.env.VF, OUT = process.env.OUT || '/tmp';
     }
   }, k);
   const text = () => page.evaluate(() => ({ box: document.getElementById('nameBox').innerText.replace(/\n/g, ' | '), keys: [...document.querySelectorAll('.kname')].map(e => e.textContent) }));
-  await open('dminor', 'easy'); await page.waitForTimeout(800);
+  await open('dminor', 'beginner'); await page.waitForTimeout(800);
   console.log('start', JSON.stringify(await text()));
   await page.screenshot({ path: OUT + '/names-letters.png' });
   await advance(13); await page.waitForTimeout(300);
   console.log('bar2', JSON.stringify(await text()));
   await page.screenshot({ path: OUT + '/names-bar2.png' });
-  await open('dminor', 'advanced'); await page.waitForTimeout(800); await advance(52); await page.waitForTimeout(300);
+  await open('dminor', 'original'); await page.waitForTimeout(800); await advance(52); await page.waitForTimeout(300);
   console.log('adv', JSON.stringify(await text()));
   await page.screenshot({ path: OUT + '/names-advanced.png' });
   await page.click('#soundBtn');
