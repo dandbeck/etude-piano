@@ -8,13 +8,13 @@
   const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
   // ---------------- Library ----------------
-  const builtIn = window.SONGS || [];
+  const builtIn = (window.SONGS || []).slice();
   let imported = store.get('imported', []);
 
   function groupSongs() {
     const groups = new Map();
     const add = (s, builtin) => {
-      const base = s.id.replace(/-(easy|advanced)$/, '');
+      const base = s.id.replace(/-(easy|advanced|beginner|intermediate|original)$/, '');
       if (!groups.has(base)) groups.set(base, { base, title: s.title, composer: s.composer, levels: {}, builtin });
       groups.get(base).levels[s.level] = s;
     };
@@ -32,11 +32,11 @@
       const h = document.createElement('h3'); h.textContent = g.title; card.appendChild(h);
       const by = document.createElement('div'); by.className = 'by'; by.textContent = g.composer || ''; card.appendChild(by);
       const row = document.createElement('div'); row.className = 'row';
-      for (const lvl of ['easy', 'advanced']) {
+      for (const lvl of ['beginner', 'intermediate', 'original', 'easy', 'advanced']) {
         const s = g.levels[lvl]; if (!s) continue;
         const b = document.createElement('button'); b.className = 'lvl';
         const bars = s.measures.length;
-        b.innerHTML = `${lvl === 'easy' ? 'Easy' : 'Advanced'}<small>${bars} bars · ${Math.round(s.bpm)} bpm</small>`;
+        b.innerHTML = `${Song.LEVEL_NAMES[lvl]}<small>${bars} bars · ${Math.round(s.bpm)} bpm</small>`;
         b.onclick = () => openSong(s);
         row.appendChild(b);
       }
@@ -60,16 +60,52 @@
       if (/\.mxl$/i.test(file.name)) throw new Error('Compressed .mxl is not supported yet. In MuseScore use File > Export > MusicXML and pick "uncompressed (.musicxml)".');
       if (/\.(xml|musicxml)$/i.test(file.name)) song = Song.fromMusicXml(await file.text(), name);
       else song = Song.fromMidi(await file.arrayBuffer(), name);
-      song.id = song.id + '-advanced';
-      const easy = Song.makeEasy(song);
-      imported.push(song, easy);
+      song.id = song.id + '-original'; song.level = 'original';
+      imported.push(Song.arrange(song, 'beginner'), Song.arrange(song, 'intermediate'), song);
       if (!store.set('imported', imported)) alertMsg('Imported, but this browser will not keep it after closing.');
       renderLibrary();
-      openSong(song);
+      openSong(imported[imported.length - 3]);
     } catch (err) {
       showToast(err.message || String(err), 4000, true);
     }
   };
+
+  // ---------------- Private songs (encrypted in the build, unlocked with a password) ----------------
+  // window.PRIVATE_SONGS = { salt, iv, iter, data } (base64; AES-GCM over gzip'd JSON, key = PBKDF2-SHA256(password)).
+  // The derived key is kept on this device so the password is asked only once.
+  const priv = window.PRIVATE_SONGS;
+  const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  const toB64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+  async function openPrivate(key) {
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(priv.iv) }, key, b64(priv.data));
+    const text = await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+    const songs = JSON.parse(text);
+    songs.forEach(s => builtIn.push(s));
+    $('unlockBtn').classList.add('hidden'); $('unlockBox').classList.add('hidden');
+    renderLibrary();
+    return songs.length;
+  }
+  async function keyFrom(pw) {
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b64(priv.salt), iterations: priv.iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, true, ['decrypt']);
+  }
+  if (priv && window.crypto && crypto.subtle) {
+    $('unlockBtn').classList.remove('hidden');
+    $('unlockBtn').onclick = () => { $('unlockBox').classList.toggle('hidden'); $('unlockPw').focus(); };
+    const tryUnlock = async () => {
+      try {
+        const key = await keyFrom($('unlockPw').value);
+        const n = await openPrivate(key);
+        store.set('privKey', toB64(await crypto.subtle.exportKey('raw', key)));
+        $('unlockPw').value = '';
+        showToast(`Unlocked ${n / 2} songs`, 2500);
+      } catch (err) { showToast('Wrong password', 2500, true); }
+    };
+    $('unlockGo').onclick = tryUnlock;
+    $('unlockPw').onkeydown = e => { if (e.key === 'Enter') tryUnlock(); };
+    const saved = store.get('privKey', null);
+    if (saved) crypto.subtle.importKey('raw', b64(saved), 'AES-GCM', true, ['decrypt']).then(openPrivate).catch(() => store.set('privKey', null));
+  }
 
   // ---------------- Connection UI ----------------
   function updateConn(devs) {
@@ -155,7 +191,7 @@
     song = Song.prepare(JSON.parse(JSON.stringify(s)));
     $('library').classList.add('hidden');
     $('player').classList.remove('hidden');
-    $('songTitle').textContent = `${song.title} · ${song.level === 'easy' ? 'Easy' : 'Advanced'}`;
+    $('songTitle').textContent = `${song.title} · ${Song.LEVEL_NAMES[song.level] || song.level}`;
     setSeg('modeSeg', 'mode', mode); setSeg('handSeg', 'hands', hands);
     layoutAll();
     reset();

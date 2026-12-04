@@ -47,6 +47,7 @@ button,select{font:inherit;color:inherit}
 .lvl small{display:block;font-weight:400;color:var(--muted);font-size:11px}
 .card .del{margin-left:auto;background:none;border:0;color:var(--muted);cursor:pointer;font-size:12px}
 .note{max-width:980px;margin:16px auto 0;color:var(--muted);font-size:13px}
+.unlock{display:flex;gap:8px;max-width:980px;margin:0 auto 12px}.unlock input{flex:1;max-width:260px;padding:8px 10px;border-radius:8px;border:1px solid var(--line,#ccc);background:var(--panel,#fff);color:inherit;font:inherit}
 .btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:7px 12px;cursor:pointer;box-shadow:var(--shadow);white-space:nowrap}
 .btn:hover{border-color:var(--accent)}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
@@ -161,10 +162,12 @@ button,select{font:inherit;color:inherit}
     <span class="conn"><span class="dot" id="libDot"></span><span id="libConn">No piano connected</span></span>
     <button class="btn primary" id="libConnect">Connect piano</button>
     <button class="btn" id="importBtn">Import MIDI / MusicXML</button>
+    <button class="btn hidden" id="unlockBtn">Unlock my songs</button>
     <input type="file" id="importFile" accept=".mid,.midi,.xml,.musicxml,audio/midi" class="hidden">
   </div>
+  <div class="unlock hidden" id="unlockBox"><input type="password" id="unlockPw" placeholder="Password" autocomplete="current-password"><button class="btn primary" id="unlockGo">Unlock</button></div>
   <div class="lib-list" id="libList"></div>
-  <p class="note">Built-in songs are public-domain compositions. To practise anything else, import a MIDI or uncompressed MusicXML (.musicxml) file you own; it stays on this device, and you get an easy and an advanced version of it automatically.</p>
+  <p class="note">Every song comes as <b>Beginner</b> (melody alone in the right hand, single bass notes in the left) and <b>Intermediate</b> (some two-note chords, fuller left-hand chords); neither uses the pedal. Built-in songs are public-domain compositions. To practise anything else, import a MIDI or uncompressed MusicXML (.musicxml) file you own; it stays on this device and gets both levels automatically.</p>
 </section>
 
 <section id="player" class="hidden">

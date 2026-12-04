@@ -9,7 +9,7 @@ const VF = process.env.VF, OUT = process.env.OUT || '/tmp';
   page.on('pageerror', e => errors.push(e.message));
   await page.route('**/vexflow@4.2.3/**', r => r.fulfill({ path: VF, contentType: 'application/javascript' }));
   await page.goto('file://' + path.resolve(__dirname, '../dist/etude.html'));
-  await page.evaluate(() => window.__etude.openSong(window.__etude.builtIn.find(s => s.level === 'easy')));
+  await page.evaluate(() => window.__etude.openSong(window.__etude.builtIn.find(s => s.level === 'beginner')));
   await page.waitForTimeout(300);
   const sleep = ms => page.waitForTimeout(ms);
   const step = () => page.evaluate(() => { const st = window.__etude.state(); const s = window.__etude.steps()[st.stepIdx]; return { idx: st.stepIdx, midis: [...new Set(s.notes.map(n => n.midi))], stats: st.stats }; });
