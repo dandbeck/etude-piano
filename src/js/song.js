@@ -328,7 +328,7 @@ const Song = (() => {
 
   // ---------- notation writer: timed notes per hand -> measures/voices/events ----------
   const VALS = [ // [ticks, d, dots, tuplet]
-    [192, 'w', 0], [144, 'h', 1], [96, 'h', 0], [72, 'q', 1], [48, 'q', 0], [36, '8', 1], [32, 'q', 0, 1], [24, '8', 0],
+    [288, 'w', 1], [192, 'w', 0], [144, 'h', 1], [96, 'h', 0], [72, 'q', 1], [48, 'q', 0], [36, '8', 1], [32, 'q', 0, 1], [24, '8', 0],
     [18, '16', 1], [16, '8', 0, 1], [12, '16', 0], [8, '16', 0, 1], [6, '32', 0]];
   function beatTicks(time) { return time[1] === 8 && time[0] % 3 === 0 && time[0] > 3 ? 72 : time[1] === 8 ? 24 : TPQ * 4 / time[1]; }
   function pieces(pos, len, beat) {
@@ -336,7 +336,7 @@ const Song = (() => {
     while (len > 0) {
       let span = len;
       if (pos % beat) span = Math.min(len, beat - (pos % beat));
-      const ok = v => v[0] <= span && (v[0] <= beat || pos % beat === 0) && (!v[3] || pos % 16 === 0 || v[0] === 8 || v[0] === 16);
+      const ok = v => v[0] <= span && (v[0] <= beat || (pos % beat === 0 && (beat !== 72 || v[0] % beat === 0))) && (!v[3] || pos % 16 === 0 || v[0] === 8 || v[0] === 16);
       const v = VALS.find(v => ok(v) && (span - v[0]) % 2 === 0) || VALS.find(ok);
       if (!v) { if (out.length) out[out.length - 1].extra = (out[out.length - 1].extra || 0) + len; break; }
       out.push({ pos, v }); pos += v[0]; len -= v[0];
