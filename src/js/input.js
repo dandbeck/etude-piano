@@ -12,7 +12,7 @@ const Input = (() => {
     if (t === 0x90 && d2 > 0) emit('on', d1, d2 / 127);
     else if (t === 0x80 || (t === 0x90 && d2 === 0)) emit('off', d1, 0);
   }
-  function changed() { statusCb([...devices.values()]); }
+  function changed() { statusCb([...devices.values()], reconnecting); }
 
   // ---- Web MIDI ----
   let midiAccess = null;
@@ -54,28 +54,49 @@ const Input = (() => {
       i += n;
     }
   }
+  // Chrome drops a Web Bluetooth connection whenever the page is hidden (screen off, app switched),
+  // and won't reconnect while it stays hidden. So: retry with backoff while visible, and again the
+  // moment the page comes back, until the user picks another device.
+  let bleDev = null, bleWanted = false, bleBusy = false, bleRetry = 0;
+  const bleChars = new WeakSet(); // characteristics we already listen to (avoid doubled notes)
+  const bleId = () => 'ble:' + bleDev.id;
+  async function bleConnect() {
+    const dev = bleDev;
+    const server = await dev.gatt.connect();
+    const svc = await server.getPrimaryService(BLE_SERVICE);
+    const ch = await svc.getCharacteristic(BLE_CHAR);
+    if (!bleChars.has(ch)) { bleChars.add(ch); ch.addEventListener('characteristicvaluechanged', e => { if (bleDev === dev) parseBle(e.target.value); }); }
+    await ch.startNotifications();
+    if (bleDev !== dev) return; // replaced meanwhile
+    devices.set(bleId(), { name: dev.name || 'Bluetooth MIDI', kind: 'ble' });
+    reconnecting = null; changed();
+  }
+  let reconnecting = null; // name of the device being reconnected, for the status line
+  async function bleReconnect() {
+    if (!bleWanted || !bleDev || bleBusy || (bleDev.gatt && bleDev.gatt.connected && devices.has(bleId()))) return;
+    if (document.visibilityState !== 'visible') return; // try again when the page is shown
+    bleBusy = true;
+    try { await bleConnect(); bleRetry = 0; }
+    catch (e) {
+      bleRetry++;
+      setTimeout(bleReconnect, Math.min(10000, 1000 * bleRetry)); // 1 s, 2 s, ... then every 10 s
+    } finally { bleBusy = false; }
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { bleRetry = 0; bleReconnect(); } });
   async function connectBle() {
     if (!navigator.bluetooth) throw new Error('Bluetooth MIDI needs Chrome on Android, Windows or macOS (not iPhone/Safari or Firefox). It also must be allowed on this page.');
     const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [BLE_SERVICE] }] });
-    const id = 'ble:' + dev.id;
-    const connect = async () => {
-      const server = await dev.gatt.connect();
-      const svc = await server.getPrimaryService(BLE_SERVICE);
-      const ch = await svc.getCharacteristic(BLE_CHAR);
-      ch.addEventListener('characteristicvaluechanged', e => parseBle(e.target.value));
-      await ch.startNotifications();
-      devices.set(id, { name: dev.name || 'Bluetooth MIDI', kind: 'ble' });
-      changed();
-    };
-    dev.addEventListener('gattserverdisconnected', async () => {
-      devices.delete(id); changed();
-      // try to reconnect a few times (adapter power blips, piano switched off)
-      for (let k = 0; k < 3; k++) {
-        await new Promise(r => setTimeout(r, 1500 * (k + 1)));
-        try { await connect(); return; } catch (e) { /* retry */ }
-      }
-    });
-    await connect();
+    if (bleDev && bleDev !== dev) { devices.delete(bleId()); try { bleDev.gatt.disconnect(); } catch (e) { /* gone */ } }
+    bleDev = dev; bleWanted = true; bleRetry = 0;
+    if (!dev._etude) {
+      dev._etude = true;
+      dev.addEventListener('gattserverdisconnected', () => {
+        if (bleDev !== dev) return;
+        devices.delete(bleId()); reconnecting = dev.name || 'Bluetooth MIDI'; changed();
+        setTimeout(bleReconnect, 500);
+      });
+    }
+    await bleConnect();
     return dev.name;
   }
 

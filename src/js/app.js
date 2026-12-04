@@ -108,10 +108,17 @@
   }
 
   // ---------------- Connection UI ----------------
-  function updateConn(devs) {
+  let bleKeepAwake = false;
+  function updateConn(devs, reconnecting) {
     const on = devs.length > 0;
     for (const d of [$('libDot'), $('barDot')]) d.classList.toggle('on', on);
-    $('libConn').textContent = on ? devs.map(d => d.name).join(', ') : 'No piano connected';
+    $('libConn').textContent = on ? devs.map(d => d.name).join(', ') : reconnecting ? `Reconnecting to ${reconnecting}…` : 'No piano connected';
+    // A Bluetooth piano drops whenever the screen goes off, so keep it on in the library too while one is linked.
+    bleKeepAwake = devs.some(d => d.kind === 'ble') || !!reconnecting;
+    queueMicrotask(() => { // first call comes before the player state below is set up
+      if (reconnecting && !on && song) showToast(`Piano disconnected, reconnecting to ${reconnecting}…`, 3000, true);
+      keepAwake(!!song || bleKeepAwake);
+    });
     $('connBtn').title = on ? 'Connected: ' + devs.map(d => d.name).join(', ') : 'Connect piano';
     const ul = $('devList'); ul.innerHTML = '';
     for (const d of devs) { const li = document.createElement('li'); li.textContent = '● ' + d.name + (d.kind === 'ble' ? ' (Bluetooth)' : ''); ul.appendChild(li); }
@@ -154,6 +161,9 @@
   if (opts.nameDelay == null) opts.nameDelay = 0;
   if (opts.solfege == null) opts.solfege = false;
   if (opts.keyLabels == null) opts.keyLabels = opts.labels === false ? 'none' : 'c';
+  // "Play my part too" is on by default, so Play in a tempo mode with Both hands sounds the whole song
+  // (with it off, Both meant every note was yours and nothing sounded). One-time switch for saved settings.
+  if (!opts.guideV) { opts.guide = true; opts.guideV = 2; }
   if (opts.chordWin == null) opts.chordWin = 150; // ms allowed between the first and last note of a chord (0 = one at a time is fine)
   let scoreOff = 0; // px of room left of the score for the note-name readout
   let song = null, layout = null, stepsArr = [], keyEls = new Map(), kbRange = [48, 72];
@@ -556,9 +566,19 @@
       autoIdx = tempoIdx;
       stepIdx = stepsArr.findIndex(s => s.time >= pos - 1e-6); if (stepIdx < 0) stepIdx = stepsArr.length;
       const startPos = pos;
-      pos = startPos - leadQ;
-      metroBeat = Math.floor(pos / beatQ); countBeat = Math.round(pos / clickQ);
-      countInUntil = startPos;
+      const first = song.notes.length ? song.notes[0].time : 0;
+      if (startPos <= first + 1e-6) {
+        // start of the song: the score scrolls in through the count-in
+        pos = startPos - leadQ;
+        metroBeat = Math.floor(pos / beatQ); countBeat = Math.round(pos / clickQ);
+        countInUntil = startPos; holdQ = 0;
+      } else {
+        // mid-song: the score stays put for 4 clicks while you place your hands, then carries on
+        holdQ = 4 * clickQ; holdClicks = 0;
+        metroBeat = Math.floor(pos / beatQ - 1e-6); countBeat = 0;
+        countInUntil = startPos;
+        holdTick();
+      }
     }
     playing = true; setPlayIcon();
     lastFrame = performance.now();
@@ -566,7 +586,18 @@
     if (mode === 'wait') playAutoAtStep();
   }
   let countInUntil = -1e9, countClickQ = 1, countBeat = 0;
+  let holdQ = 0, holdClicks = 0; // mid-song count-in: quarters left with the score held still, clicks given
+  function holdTick() {
+    // click (and show the count) on each beat of a held count-in; the last click is accented
+    const left = Math.ceil(holdQ / countClickQ - 1e-6);
+    while (holdClicks < 4 && holdClicks <= 4 - left) {
+      holdClicks++;
+      Synth.click(holdClicks === 4);
+      showToast(String(5 - holdClicks), Math.max(300, countClickQ * secPerQ() * 1000 - 50));
+    }
+  }
   function stop() {
+    holdQ = 0;
     playing = false; setPlayIcon(); cancelAnimationFrame(raf);
     if (mode !== 'wait' && pos < countInUntil) pos = countInUntil;
   }
@@ -583,6 +614,11 @@
       const target = stepsArr[stepIdx] ? stepsArr[stepIdx].time : song.total;
       pos += (target - pos) * Math.min(1, dt * 12);
       if (Math.abs(target - pos) < 1e-3) pos = target;
+    } else if (holdQ > 0) {
+      // held count-in: the clock runs, the score doesn't
+      holdQ -= dt / secPerQ();
+      if (holdQ > 1e-6) holdTick();
+      else { pos += -holdQ; holdQ = 0; }
     } else {
       const prev = pos;
       pos += dt / secPerQ();
@@ -745,7 +781,7 @@
     mode = b.dataset.mode; setSeg('modeSeg', 'mode', mode); saveOpts();
     song.notes.forEach(n => delete n._hit);
     reset(currentBarStart());
-    showToast(mode === 'wait' ? 'Wait mode: play the marked keys and the music waits for you' : `${mode === '1' ? 'Original tempo' : 'Half speed'}: press play, one bar count-in`);
+    showToast(mode === 'wait' ? 'Wait mode: play the marked keys and the music waits for you' : `${mode === '1' ? 'Original tempo' : 'Half speed'}: press play, 4-beat count-in`);
   };
   $('handSeg').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -757,9 +793,17 @@
     const ms = song.measures.find(m => pos >= m.start - 1e-6 && pos < m.start + m.len - 1e-6);
     return ms ? ms.start : 0;
   }
-  $('playBtn').onclick = () => { if (playing) stop(); else start(); };
+  let waitHintShown = false;
+  $('playBtn').onclick = () => {
+    if (playing) return stop();
+    start();
+    if (mode === 'wait' && !waitHintShown) { // once per session: Play in Wait mode makes no sound until you play
+      waitHintShown = true;
+      showToast('Wait mode waits for you to play the lit keys. To hear the song play, pick 100% or 50%', 3500);
+    }
+  };
   $('restartBtn').onclick = () => { song.notes.forEach(n => delete n._hit); reset(); };
-  $('backBtn').onclick = () => { stop(); keepAwake(false); $('player').classList.add('hidden'); $('library').classList.remove('hidden'); song = null; };
+  $('backBtn').onclick = () => { stop(); keepAwake(bleKeepAwake); $('player').classList.add('hidden'); $('library').classList.remove('hidden'); song = null; };
   $('scoreWrap').addEventListener('click', e => {
     if (!layout || playing) return;
     const r = $('score').getBoundingClientRect();
