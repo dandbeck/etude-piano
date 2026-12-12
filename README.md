@@ -22,7 +22,7 @@ A free piano practice web app for Chrome on Android (also works in desktop Chrom
 
 ## Built-in songs
 
-`tools/make_builtin.sh` rebuilds them all from `sources/`: Für Elise and Hall of the Mountain King from Mutopia LilyPond files (rendered to MIDI, then `tools/midi2json.js`), The Entertainer and the Turkish March from Craig Sapp's Humdrum editions (`tools/kernexpand.py` unfolds the repeats, then `tools/kern2json.py`), Swan Lake from a MusicXML piano reduction, and Moonlight as before. `tools/levels.js` makes the Beginner and Intermediate files.
+`tools/make_builtin.sh` rebuilds them all from `sources/`: Für Elise and Hall of the Mountain King from Mutopia LilyPond files (rendered to MIDI, then `tools/midi2json.js`), The Entertainer and the Turkish March from Craig Sapp's Humdrum editions (`tools/kernexpand.py` unfolds the repeats, then `tools/kern2json.py`), Swan Lake from a MusicXML piano reduction, Moonlight as before, and six more Mutopia pieces (Satie's Gymnopédie No. 1, Bach's Prelude in C BWV 846, Chopin's Prelude op. 28 no. 4 and Nocturne op. 9 no. 2, Mozart's Sonata facile K. 545 first movement, Debussy's Clair de lune). For those the `\score` is wrapped in `\unfoldRepeats` and old syntax is updated with `convert-ly`; `tools/lhchords.js` gives the Gymnopédie's treble-staff chords to the left hand. `tools/levels.js` makes the Beginner and Intermediate files.
 
 ## Private songs
 
@@ -43,6 +43,8 @@ The D-minor versions use the same commands with `--transpose m2` (up a semitone 
 ## Credits
 
 Für Elise and In the Hall of the Mountain King: Mutopia Project typesettings, placed in the public domain.
+
+Gymnopédie No. 1, Prelude in C (BWV 846), Prelude op. 28 no. 4 and Clair de lune: Mutopia Project typesettings (CC0 / public domain). Nocturne op. 9 no. 2 and Sonata K. 545: Mutopia Project typesettings under CC BY-SA; the derived song files are shared under the same licence. Sources: https://github.com/MutopiaProject/MutopiaProject (ftp/ folder).
 
 The Entertainer and Rondo alla Turca: Craig Stuart Sapp's Humdrum editions (CC BY-NC-SA 4.0), https://github.com/craigsapp/joplin and https://github.com/craigsapp/mozart-piano-sonatas; the derived song files are shared under the same licence.
 
