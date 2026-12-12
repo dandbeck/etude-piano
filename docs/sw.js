@@ -1,5 +1,5 @@
 // Offline cache: app shell + VexFlow. Network first for the page so updates arrive.
-const CACHE = 'etude-fae74c1bcd';
+const CACHE = 'etude-0215bf84c5';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png',
   'https://cdn.jsdelivr.net/npm/vexflow@4.2.3/build/cjs/vexflow.js'];
 self.addEventListener('install', e => {

@@ -49,8 +49,6 @@ Für Elise and In the Hall of the Mountain King: Mutopia Project typesettings, p
 
 The Entertainer and Rondo alla Turca: Craig Stuart Sapp's Humdrum editions (CC BY-NC-SA 4.0), https://github.com/craigsapp/joplin and https://github.com/craigsapp/mozart-piano-sonatas; the derived song files are shared under the same licence.
 
-Gymnopédie No. 1, Prelude in C (BWV 846) and Clair de Lune: Mutopia Project typesettings (CC0), from github.com/MutopiaProject/MutopiaProject.
-
 Swan Lake: public-domain piano reduction, MusicXML from https://github.com/gerojafka/Lecteur_musicxml.
 
 Piano sound: Salamander Grand Piano V3 by Alexander Holm (CC BY 3.0), via the Tone.js audio repository.

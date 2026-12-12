@@ -5,19 +5,11 @@ set -e
 cd "$(dirname "$0")/.."
 T=$(mktemp -d)
 # Mutopia LilyPond sources (repeats unfolded for MIDI) -> MIDI -> song JSON
-(cd "$T" && lilypond -dno-print-pages -s -o elise "$OLDPWD/sources/fur_Elise_WoO59-unfolded.ly" && lilypond -dno-print-pages -s -o hall "$OLDPWD/sources/mountain-king-unfolded.ly" \
-  && lilypond -dno-print-pages -s -o gym "$OLDPWD/sources/gymnopedie-1-unfolded.ly" && lilypond -dno-print-pages -s -o prelude "$OLDPWD/sources/bach-prelude-c.ly" \
-  && lilypond -dno-print-pages -s -o clair "$OLDPWD/sources/clair-de-lune-unfolded.ly")
+(cd "$T" && lilypond -dno-print-pages -s -o elise "$OLDPWD/sources/fur_Elise_WoO59-unfolded.ly" && lilypond -dno-print-pages -s -o hall "$OLDPWD/sources/mountain-king-unfolded.ly")
 node tools/midi2json.js "$T/elise.midi" songs/fur-elise-original.json --id fur-elise --title "Für Elise" --composer "Ludwig van Beethoven" --fifths 0 --minor --time 3/8 --pickup 0.5 --bpm 66 --sort 2 \
   --source "Mutopia Project, Für Elise WoO 59 (public domain typesetting), mutopiaproject.org"
 node tools/midi2json.js "$T/hall.midi" songs/mountain-king-original.json --id mountain-king --title "In the Hall of the Mountain King" --composer "Edvard Grieg" --fifths 2 --minor --time 4/4 --bpm 120 --sort 3 \
   --source "Mutopia Project, Grieg op. 46 no. 4 for piano (public domain typesetting), mutopiaproject.org"
-node tools/midi2json.js "$T/gym.midi" songs/gymnopedie-original.json --id gymnopedie --title "Gymnopédie No. 1" --composer "Erik Satie" --fifths 2 --time 3/4 --bpm 76 \
-  --source "Mutopia Project, Satie Gymnopédie No. 1 (CC0 typesetting), mutopiaproject.org"
-node tools/midi2json.js "$T/prelude.midi" songs/bach-prelude-c-original.json --id bach-prelude-c --title "Prelude in C major (BWV 846)" --composer "Johann Sebastian Bach" --fifths 0 --time 4/4 --bpm 66 \
-  --source "Mutopia Project, Well-Tempered Clavier I, Prelude 1 (CC0 typesetting), mutopiaproject.org"
-node tools/midi2json.js "$T/clair.midi" songs/clair-de-lune-original.json --id clair-de-lune --title "Clair de Lune" --composer "Claude Debussy" --fifths -5 --time 9/8 --bpm 60 \
-  --source "Mutopia Project, Debussy Suite bergamasque: Clair de Lune (CC0 typesetting), mutopiaproject.org"
 # Craig Sapp's Humdrum editions (CC BY-NC-SA 4.0): unfold the section lists, then convert
 python3 tools/kernexpand.py sources/entertainer.krn "$T/ent.krn"
 python3 tools/kernexpand.py sources/k331.krn "$T/k331.krn"
@@ -32,7 +24,7 @@ if [ -f "$SWAN" ]; then
 fi
 python3 - <<'PY'
 import json
-for b, o in {'swan-lake': 1, 'fur-elise': 2, 'mountain-king': 3, 'entertainer': 4, 'turkish-march': 5, 'moonlight': 6, 'moonlight-dminor': 7, 'gymnopedie': 8, 'bach-prelude-c': 9, 'clair-de-lune': 10}.items():
+for b, o in {'swan-lake': 1, 'fur-elise': 2, 'mountain-king': 3, 'entertainer': 4, 'turkish-march': 5, 'moonlight': 6, 'moonlight-dminor': 7}.items():
     p = f'songs/{b}-original.json'; s = json.load(open(p)); s['sort'] = o; json.dump(s, open(p, 'w'), separators=(',', ':'))
 PY
-for b in swan-lake fur-elise mountain-king entertainer turkish-march moonlight moonlight-dminor gymnopedie bach-prelude-c clair-de-lune; do node tools/levels.js songs/$b-original.json songs; done
+for b in swan-lake fur-elise mountain-king entertainer turkish-march moonlight moonlight-dminor; do node tools/levels.js songs/$b-original.json songs; done
