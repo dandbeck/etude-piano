@@ -47,6 +47,11 @@ button,select{font:inherit;color:inherit}
 .lvl small{display:block;font-weight:400;color:var(--muted);font-size:11px}
 .card .del{margin-left:auto;background:none;border:0;color:var(--muted);cursor:pointer;font-size:12px}
 .note{max-width:980px;margin:16px auto 0;color:var(--muted);font-size:13px}
+.card .links{display:flex;gap:12px;flex-wrap:wrap;font-size:13px}
+.card .links a{color:var(--accent);text-decoration:none;font-weight:600;padding:4px 0}
+.sources{max-width:980px;margin:16px auto 0;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.sources summary{cursor:pointer;font-weight:700;padding:4px 0}
+.sources li{margin:6px 0}.sources a{color:var(--accent);font-weight:600}
 .unlock{display:flex;gap:8px;max-width:980px;margin:0 auto 12px}.unlock input{flex:1;max-width:260px;padding:8px 10px;border-radius:8px;border:1px solid var(--line,#ccc);background:var(--panel,#fff);color:inherit;font:inherit}
 .btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:7px 12px;cursor:pointer;box-shadow:var(--shadow);white-space:nowrap}
 .btn:hover{border-color:var(--accent)}
@@ -72,21 +77,30 @@ button,select{font:inherit;color:inherit}
 .spacer{flex:1}
 
 #scoreArea{flex:1 1 0;min-height:0;position:relative;display:flex}
-#scoreWrap{flex:1 1 0;min-width:0;position:relative;overflow-x:auto;overflow-y:hidden;background:var(--score-bg);-webkit-overflow-scrolling:touch}
+/* the score is dragged left / right to move through the song (handled in app.js), so no native scrolling */
+#scoreWrap{flex:1 1 0;min-width:0;position:relative;overflow:hidden;background:var(--score-bg);touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.icon.wide{width:auto;padding:0 9px;gap:4px;display:inline-flex;align-items:center;font-weight:700;font-size:13px}
+.icon.on{background:var(--accent);border-color:var(--accent);color:#fff}
+/* loop: shaded bars with a big handle at each end */
+#loopBox{position:absolute;top:0;bottom:0;background:rgba(59,111,216,.12);border-left:3px solid var(--accent);border-right:3px solid var(--accent);pointer-events:none;z-index:2}
+.loop-h{position:absolute;bottom:6px;width:44px;height:44px;pointer-events:auto;touch-action:none;cursor:ew-resize;display:grid;place-items:center}
+.loop-h span{width:30px;height:38px;border-radius:9px;background:var(--accent);color:#fff;font-weight:800;font-size:18px;display:grid;place-items:center;box-shadow:0 2px 6px rgba(0,0,0,.3)}
+.loop-h.a{left:-23px}.loop-h.b{right:-23px}
+.loop-lbl{position:absolute;top:4px;left:8px;font-size:12px;font-weight:700;color:var(--accent);white-space:nowrap}
 #score{position:relative;height:100%;display:flex;align-items:center}
 #score svg{display:block}
 #cursor{position:absolute;top:0;bottom:0;width:3px;background:rgba(59,111,216,.55);border-radius:2px;pointer-events:none;transform:translateX(-1px)}
 #msg{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:rgba(20,22,28,.85);color:#fff;padding:6px 12px;border-radius:999px;font-size:13px;pointer-events:none;transition:opacity .3s;z-index:3;white-space:nowrap}
 
-.lower{display:flex;align-items:stretch;background:var(--panel);border-top:1px solid var(--line);flex:none;height:clamp(96px,36vh,200px)}
-@media (orientation:portrait){.lower{height:clamp(96px,20vh,180px)}}
-.hand{flex:none;width:78px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px 2px}
-.hand svg{width:70px;height:auto}
-.hand .lbl{font-size:11px;color:var(--muted);margin-top:-2px}
-#kbWrap{flex:1;position:relative;min-width:0;overflow:hidden}
+/* piano on top (seen from above, the player sits below it): a strip above the keys with the names of the
+   notes to play, the keys, then the space in front of the keys where the hands and wrists are */
+.lower{display:flex;align-items:stretch;background:#24211f;border-bottom:1px solid var(--line);flex:none;height:clamp(150px,44vh,280px)}
+@media (orientation:portrait){.lower{height:clamp(130px,26vh,220px)}}
+#kbWrap{flex:1;position:relative;min-width:0;overflow:hidden;--strip:26px;--bed:24%}
+#nameStrip{position:absolute;left:0;right:0;top:0;height:var(--strip);background:linear-gradient(#17171a,#2b2a2e);border-bottom:3px solid #8a1f1f;box-shadow:inset 0 -1px 0 rgba(255,255,255,.08)}
+#keyboard{position:absolute;left:0;right:0;top:var(--strip);height:calc(100% - var(--strip) - var(--bed));touch-action:none;user-select:none}
+#handBed{position:absolute;left:0;right:0;bottom:0;height:var(--bed);background:linear-gradient(#3a3531,#24211f);pointer-events:none}
 .hands-layer{position:absolute;left:0;top:0;pointer-events:none;z-index:3}
-.hand{display:none!important}
-#keyboard{position:relative;height:100%;min-height:96px;touch-action:none;user-select:none}
 .key{position:absolute;top:0;border-radius:0 0 5px 5px;transition:background .06s}
 .key.w{background:var(--wkey);border:1px solid #b9b5ab;height:100%;z-index:1}
 .key.b{background:var(--bkey);height:62%;z-index:2;border:1px solid #000}
@@ -112,16 +126,12 @@ button,select{font:inherit;color:inherit}
 /* note names: faint names on every white key (optional), a big name on each key to play now,
    and a large readout over the part of the score already played */
 .key .lab.all{color:#a9a59c}
-.kname{position:absolute;z-index:5;top:4px;transform:translateX(-50%);min-width:22px;padding:1px 5px;border-radius:7px;background:#fff;color:#1d1f24;border:2px solid #b4520c;font-weight:800;font-size:15px;line-height:18px;text-align:center;white-space:nowrap;pointer-events:none;box-shadow:0 1px 3px rgba(0,0,0,.35)}
-.kname.b{background:#1d1f24;color:#fff}
+/* names of the notes to play, written above their keys; a small pointer marks the key */
+.kname{position:absolute;z-index:5;bottom:3px;transform:translateX(-50%);min-width:20px;padding:0 5px;border-radius:6px;background:#fff;color:#1d1f24;border:2px solid var(--rh);font-weight:800;font-size:14px;line-height:17px;text-align:center;white-space:nowrap;pointer-events:none}
+.kname.L{border-color:var(--lh)}
+.kname.soon{background:transparent;color:#bdb8ae;border-color:transparent;font-weight:700}
+.kname.q{color:#8b877e}
 .kname sub,.nb sub{font-size:.6em;font-weight:600;vertical-align:baseline;position:relative;top:.25em;margin-left:1px;opacity:.75}
-#nameBox{position:absolute;left:max(8px,env(safe-area-inset-left));top:8px;z-index:4;display:flex;flex-direction:column;gap:2px;background:rgba(255,253,248,.93);border:1px solid #dcd8cf;border-radius:12px;padding:4px 12px;box-shadow:0 2px 8px rgba(0,0,0,.18);pointer-events:none;color:#1d1f24}
-#nameBox:empty{display:none}
-.nb{display:flex;align-items:center;gap:8px;font-size:30px;font-weight:800;line-height:1.1;letter-spacing:.01em}
-.nb .h{font-size:11px;font-weight:700;color:#fff;border-radius:5px;padding:1px 5px;letter-spacing:0}
-.nb.R .h{background:var(--rh)} .nb.L .h{background:var(--lh)}
-.nb .plus{color:#9a958b;font-weight:600;font-size:.7em}
-.nb .q{color:#b8b3a8}
 #namesBtn{font-weight:800;font-size:12px;width:auto;padding:0 8px;letter-spacing:.02em}
 #namesBtn.on{background:var(--accent);border-color:var(--accent);color:#fff}
 
@@ -142,14 +152,13 @@ button,select{font:inherit;color:inherit}
 }
 @media (max-height:430px){
   /* phone in landscape: smaller piano so both staves stay readable */
-  .lower{height:clamp(76px,27vh,120px)}
+  .lower{height:clamp(120px,43vh,170px)}
+  #kbWrap{--strip:22px;--bed:22%}
   .bar{padding-top:3px;padding-bottom:3px}
   .stat{font-size:12px}
-  .hand{width:64px}.hand svg{width:58px}
   .icon{width:30px;height:28px}
   .seg button{padding:4px 8px}
-  .nb{font-size:24px}
-  .kname{top:3px;font-size:13px;line-height:16px;min-width:19px;padding:0 4px}
+  .kname{bottom:2px;font-size:13px;line-height:15px;min-width:18px;padding:0 4px}
 }
 </style>
 </head>
@@ -167,6 +176,14 @@ button,select{font:inherit;color:inherit}
   </div>
   <div class="unlock hidden" id="unlockBox"><input type="password" id="unlockPw" placeholder="Password" autocomplete="current-password"><button class="btn primary" id="unlockGo">Unlock</button></div>
   <div class="lib-list" id="libList"></div>
+  <details class="sources" id="sources"><summary>Where to find free sheet music</summary><ul>
+    <li><a href="https://imslp.org" target="_blank" rel="noopener">IMSLP</a>: the biggest free library of public-domain classical scores (PDF). Free; a short wait before each download unless you subscribe.</li>
+    <li><a href="https://www.mutopiaproject.org" target="_blank" rel="noopener">Mutopia Project</a>: free classical scores, each with a MIDI file you can import here with <b>Import MIDI</b>.</li>
+    <li><a href="https://musescore.com/sheetmusic" target="_blank" rel="noopener">MuseScore.com</a>: community arrangements of pop, film and game songs. Reading and listening in the browser is free; downloading most copyrighted songs needs a paid plan, public-domain ones are often free. A downloaded MIDI or MusicXML imports here.</li>
+    <li><a href="https://www.8notes.com/piano/" target="_blank" rel="noopener">8notes</a>: free easy and intermediate arrangements of classical favourites.</li>
+    <li><a href="https://musopen.org/sheetmusic/" target="_blank" rel="noopener">Musopen</a>: free public-domain scores and recordings.</li>
+    <li>YouTube piano tutorials: each song card has a <b>Watch tutorials</b> link. Many show the player's hands from above, or falling notes.</li>
+  </ul></details>
   <p class="note">Every song comes as <b>Beginner</b> (melody alone in the right hand, single bass notes in the left) and <b>Intermediate</b> (some two-note chords, fuller left-hand chords); neither uses the pedal. Built-in songs are public-domain compositions. To practise anything else, import a MIDI or uncompressed MusicXML (.musicxml) file you own; it stays on this device and gets both levels automatically.</p>
 </section>
 
@@ -185,19 +202,18 @@ button,select{font:inherit;color:inherit}
       <button data-hands="R">R</button>
     </div>
     <button class="icon play" id="playBtn" title="Play / pause (space)" aria-label="Play"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
-    <button class="icon" id="restartBtn" title="Back to start" aria-label="Restart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v5h5"/></svg></button>
+    <button class="icon wide" id="loopBtn" title="Loop a section" aria-label="Loop a section" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/></svg>Loop</button>
+    <button class="icon" id="restartBtn" title="Back to start (or loop start)" aria-label="Restart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v5h5"/></svg></button>
     <span class="stat" id="stat"></span>
     <span class="spacer"></span>
     <button class="icon" id="namesBtn" title="Show note names (N)" aria-label="Show note names" aria-pressed="false">C D E</button>
     <button class="icon" id="soundBtn" title="Sound and note name options" aria-label="Sound options"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg></button>
     <button class="icon" id="connBtn" title="Connect piano" aria-label="Connect piano"><span class="dot" id="barDot"></span></button>
   </div>
-  <div id="scoreArea"><div id="scoreWrap"><div id="score"></div><div id="msg" style="opacity:0"></div></div><div id="nameBox" aria-live="polite"></div></div>
   <div class="lower" id="lower">
-    <div class="hand" id="handL"></div>
-    <div id="kbWrap"><div id="keyboard"></div></div>
-    <div class="hand" id="handR"></div>
+    <div id="kbWrap"><div id="nameStrip" aria-live="polite"></div><div id="keyboard"></div><div id="handBed"></div></div>
   </div>
+  <div id="scoreArea"><div id="scoreWrap"><div id="score"></div><div id="msg" style="opacity:0"></div></div></div>
 </section>
 <div id="rotate">Turn your phone sideways for the best view</div>
 

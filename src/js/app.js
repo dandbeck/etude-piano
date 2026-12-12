@@ -15,7 +15,7 @@
     const groups = new Map();
     const add = (s, builtin) => {
       const base = s.id.replace(/-(easy|advanced|beginner|intermediate|original)$/, '');
-      if (!groups.has(base)) groups.set(base, { base, title: s.title, composer: s.composer, levels: {}, builtin });
+      if (!groups.has(base)) groups.set(base, { base, title: s.title, composer: s.composer, levels: {}, builtin, private: !!s.private });
       groups.get(base).levels[s.level] = s;
     };
     builtIn.forEach(s => add(s, true));
@@ -46,6 +46,14 @@
         row.appendChild(del);
       }
       card.appendChild(row);
+      // free study links: video tutorials (many show the player's hands) and sheet music to read
+      const q = encodeURIComponent(`${g.title} ${(g.composer || '').replace(/, transposed$/, '')}`.trim());
+      const links = document.createElement('div'); links.className = 'links';
+      const pd = g.builtin && !g.private;
+      links.innerHTML = `<a href="https://www.youtube.com/results?search_query=${q}%20piano%20tutorial" target="_blank" rel="noopener">▶ Watch tutorials</a>` +
+        (pd ? `<a href="https://imslp.org/index.php?search=${q}" target="_blank" rel="noopener">Free score (IMSLP)</a>` : '') +
+        `<a href="https://musescore.com/sheetmusic?text=${q}%20piano" target="_blank" rel="noopener">Scores (MuseScore)</a>`;
+      card.appendChild(links);
       list.appendChild(card);
     }
   }
@@ -80,7 +88,7 @@
     const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(priv.iv) }, key, b64(priv.data));
     const text = await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
     const songs = JSON.parse(text);
-    songs.forEach(s => builtIn.push(s));
+    songs.forEach(s => { s.private = true; builtIn.push(s); });
     $('unlockBtn').classList.add('hidden'); $('unlockBox').classList.add('hidden');
     renderLibrary();
     return songs.length;
@@ -175,6 +183,9 @@
   const held = new Set();
   const voices = new Map(); // sounding notes for keys held down
   let tempoNotes = [], tempoIdx = 0, autoIdx = 0, metroBeat = 0;
+  // practice loop: whole bars a..b (indexes into song.measures), kept per song on this device
+  let loop = null, loopCount = 0;
+  const loopT = () => loop ? { t0: song.measures[loop.a].start, t1: song.measures[loop.b].start + song.measures[loop.b].len } : null;
 
   function saveOpts() { Object.assign(opts, { mode, hands }); store.set('opts', opts); }
 
@@ -203,8 +214,10 @@
     $('player').classList.remove('hidden');
     $('songTitle').textContent = `${song.title} · ${Song.LEVEL_NAMES[song.level] || song.level}`;
     setSeg('modeSeg', 'mode', mode); setSeg('handSeg', 'hands', hands);
+    loop = store.get('loop:' + song.id, null);
+    if (loop && !(loop.a >= 0 && loop.b < song.measures.length && loop.a <= loop.b)) loop = null;
     layoutAll();
-    reset();
+    reset(loop ? loopT().t0 : null);
     keepAwake(true);
     if (!Input.devices().length) showToast('Tap the dot (top right) to connect your piano', 3500);
   }
@@ -217,12 +230,13 @@
     Score.heightFor(song);
     layout = Score.render($('score'), song, h - 4); // fits the score to the available height
     // with note names on, start the music to the right of the name readout so it never hides the clef or key
-    scoreOff = opts.names ? Math.min(140, Math.round(wrap.clientWidth * 0.16)) : 0;
+    scoreOff = 0; // note names are written above the keys now, so the score needs no room for them
     layout.svg.style.marginLeft = scoreOff + 'px';
     $('score').style.width = layout.width + scoreOff + 'px';
     let cur = document.getElementById('cursor');
     if (!cur) { cur = document.createElement('div'); cur.id = 'cursor'; }
     $('score').appendChild(cur);
+    drawLoop();
     setupHands();
     refreshVisuals(true);
     paintScoreStates();
@@ -312,44 +326,6 @@
   }
 
   // ---------------- Hands ----------------
-  function handSvg(side) {
-    // Simple stylised hand, palm down, seen from above. Fingers numbered 1 (thumb) to 5 (little).
-    const L = side === 'L';
-    const fingers = [ // x, top y, height, width  (for right hand, thumb on the left)
-      [10, 46, 26, 11], [24, 14, 44, 11], [38, 8, 50, 11], [52, 14, 44, 11], [65, 26, 32, 10],
-    ];
-    let s = `<svg viewBox="0 0 80 96" class="hsvg">`;
-    s += `<g transform="${L ? 'translate(80,0) scale(-1,1)' : ''}">`;
-    s += `<path d="M20 56 Q18 92 40 92 Q66 92 74 60 L74 56 Z" fill="var(--line)" stroke="var(--muted)" stroke-width="1.2"/>`;
-    fingers.forEach(([x, y, h, w], i) => {
-      const rot = i === 0 ? `rotate(-28 ${x + w / 2} ${y + h})` : '';
-      s += `<g transform="${rot}"><rect class="fg" data-f="${i + 1}" x="${x}" y="${y}" width="${w}" height="${h + 6}" rx="${w / 2}" fill="var(--panel)" stroke="var(--muted)" stroke-width="1.2"/></g>`;
-    });
-    s += `</g>`;
-    fingers.forEach(([x, y, h, w], i) => {
-      let cx = x + w / 2, cy = y + 10;
-      if (i === 0) { // rotate label point with the thumb (-28deg around its base)
-        const ox = x + w / 2, oy = y + h, a = -28 * Math.PI / 180, dx = cx - ox, dy = cy - oy;
-        cx = ox + dx * Math.cos(a) - dy * Math.sin(a); cy = oy + dx * Math.sin(a) + dy * Math.cos(a);
-      }
-      cy += 3;
-      if (L) cx = 80 - cx;
-      s += `<text x="${cx}" y="${cy}" text-anchor="middle" font-size="9" font-weight="700" fill="var(--muted)" class="fn" data-f="${i + 1}">${i + 1}</text>`;
-    });
-    return s + '</svg>';
-  }
-  function drawHands() {
-    $('handL').innerHTML = handSvg('L') + '<div class="lbl">Left</div>';
-    $('handR').innerHTML = handSvg('R') + '<div class="lbl">Right</div>';
-  }
-  function setHandFingers(side, fingers) {
-    const root = $(side === 'L' ? 'handL' : 'handR');
-    const color = side === 'L' ? 'var(--lh)' : 'var(--rh)';
-    root.querySelectorAll('.fg').forEach(r => { const on = fingers.has(+r.dataset.f); r.setAttribute('fill', on ? color : 'var(--panel)'); });
-    root.querySelectorAll('.fn').forEach(t => { const on = fingers.has(+t.dataset.f); t.setAttribute('fill', on ? '#fff' : 'var(--muted)'); });
-    root.style.opacity = (hands === 'B' || hands === side) ? 1 : 0.35;
-  }
-
   // ---------------- Note names ----------------
   const LETTER = { c: 'C', d: 'D', e: 'E', f: 'F', g: 'G', a: 'A', b: 'B' };
   const SOLFEGE = { c: 'Do', d: 'Re', e: 'Mi', f: 'Fa', g: 'Sol', a: 'La', b: 'Si' };
@@ -375,21 +351,6 @@
       if (opts.nameDelay > 0) nameTimer = setTimeout(() => { if (song) drawMarkers(); }, opts.nameDelay + 20);
     }
     return opts.nameDelay <= 0 || performance.now() - nameSince >= opts.nameDelay;
-  }
-  let nameBoxHtml = null;
-  // big readout of the notes to play now, one row per hand, low to high ("C + E")
-  function drawNameBox(cur, show) {
-    let html = '';
-    if (opts.names && cur.length) {
-      for (const h of ['R', 'L']) {
-        const ns = cur.filter(n => n.hand === h).sort((a, b) => a.midi - b.midi);
-        const uniq = ns.filter((n, i) => i === 0 || n.midi !== ns[i - 1].midi);
-        if (!uniq.length) continue;
-        const parts = uniq.map(n => show ? `<span>${nameHtml(noteKeyName(n))}</span>` : '<span class="q">?</span>');
-        html += `<div class="nb ${h}"><span class="h" title="${h === 'R' ? 'Right hand' : 'Left hand'}">${h}</span>${parts.join('<span class="plus">+</span>')}</div>`;
-      }
-    }
-    if (html !== nameBoxHtml) { nameBoxHtml = html; $('nameBox').innerHTML = html; }
   }
   function setNamesBtn() {
     const b = $('namesBtn'); if (!b) return;
@@ -422,6 +383,7 @@
       cx: m => { const mm = Math.max(kbRange[0], Math.min(kbRange[1], m)); const el = keyEls.get(mm); return el ? el._cx * W() / 100 : 0; },
       black: m => Song.isBlack(m),
       whiteWidth: () => W() / whites,
+      keys: () => { const kr = $('keyboard').getBoundingClientRect(), wr = wrap.getBoundingClientRect(); return { top: kr.top - wr.top, bottom: kr.bottom - wr.top, blackBottom: kr.top - wr.top + kr.height * 0.62 }; },
     });
     hands3.resize();
     cancelAnimationFrame(handsRaf);
@@ -448,23 +410,24 @@
   function drawMarkers() {
     paintSounding();
     const kb = $('keyboard');
-    kb.querySelectorAll('.mark,.chordbar,.kname').forEach(m => m.remove());
+    kb.querySelectorAll('.mark,.chordbar').forEach(m => m.remove());
     const anchors = { L: [], R: [] }, soonA = { L: [], R: [] };
     const seen = new Set();
     const up = upcomingNotes();
     const cur = up.filter(u => !u.soon).map(u => u.n);
     const tIdx = mode === 'wait' ? stepIdx : nextStepIndex();
     const show = cur.length > 0 && namesVisible(mode + ':' + hands + ':' + tIdx);
-    drawNameBox(cur, show);
-    if (show) {
+    // names of the notes to play now, written above their keys ("?" first with "Let me name it first")
+    const strip = $('nameStrip'); strip.innerHTML = '';
+    if (opts.names && cur.length) {
       const named = new Set();
       for (const n of cur) {
         const el = keyEls.get(n.midi); if (!el || named.has(n.midi)) continue; named.add(n.midi);
         const t = document.createElement('div');
-        t.className = 'kname' + (Song.isBlack(n.midi) ? ' b' : '');
-        t.textContent = noteKeyName(n).name;
+        t.className = 'kname ' + n.hand + (show ? '' : ' q');
+        t.textContent = show ? noteKeyName(n).name : '?';
         t.style.left = el._cx + '%';
-        kb.appendChild(t);
+        strip.appendChild(t);
       }
     }
     for (const { n, soon } of up) {
@@ -553,6 +516,7 @@
   function start() {
     if (!song) return;
     Synth.ensure();
+    if (loop) { const { t0, t1 } = loopT(); if (pos < t0 - 1e-6 || pos >= t1 - 1e-6) reset(t0); loopCount = 0; }
     if (mode !== 'wait') {
       if (pos >= song.total - 1e-6) reset();
       // count-in of one bar, then run
@@ -640,6 +604,11 @@
         autoKey(n.midi, Math.max(120, durS * 1000)); // every note lights its key for as long as it lasts
         if (!mine) { markEvent(n.ev, 'hit'); pulseFinger(n); }
         else if (opts.guide) pulseFinger(n);
+      }
+      if (loop && pos >= loopT().t1 && pos >= countInUntil) {
+        for (; stepIdx < stepsArr.length && stepsArr[stepIdx].time < loopT().t1 - 1e-6; stepIdx++)
+          for (const n of stepsArr[stepIdx].notes) if (!n._hit) { stats.missed++; markEvent(n.ev, 'miss'); }
+        loopBack();
       }
       // missed notes: steps whose window passed
       const win = Math.max(0.35, 0.3 / secPerQ()); // quarters
@@ -755,6 +724,7 @@
     stepIdx++; satisfied = new Set();
     clearTimeout(chordTimer); chordT.clear(); chordFailed = false;
     const t1 = stepsArr[stepIdx] ? stepsArr[stepIdx].time : song.total;
+    if (loop && t1 >= loopT().t1 - 1e-6) { autoBetween(t0, loopT().t1); loopBack(); return; }
     autoBetween(t0, t1);
     if (stepIdx >= stepsArr.length) { pos = song.total; setTimeout(finish, 300); return; }
     playAutoAtStep();
@@ -802,16 +772,126 @@
       showToast('Wait mode waits for you to play the lit keys. To hear the song play, pick 100% or 50%', 3500);
     }
   };
-  $('restartBtn').onclick = () => { song.notes.forEach(n => delete n._hit); reset(); };
+  $('restartBtn').onclick = () => { song.notes.forEach(n => delete n._hit); reset(loop ? loopT().t0 : null); };
   $('backBtn').onclick = () => { stop(); keepAwake(bleKeepAwake); $('player').classList.add('hidden'); $('library').classList.remove('hidden'); song = null; };
-  $('scoreWrap').addEventListener('click', e => {
-    if (!layout || playing) return;
+  // ---------------- Scrubbing: drag the score left / right to move through the song ----------------
+  // The cursor stays put and the music slides under it; the keys, names and hands follow as you drag.
+  // A tap (no drag) jumps to the start of the tapped bar. Mouse wheel / trackpad scrolls the same way.
+  function seek(t, settle) {
+    if (!song) return;
+    t = Math.max(Math.min(0, stepsArr.length ? stepsArr[0].time : 0), Math.min(song.total, t));
+    if (settle) { song.notes.forEach(n => delete n._hit); reset(t); return; }
+    pos = t;
+    stepIdx = stepsArr.findIndex(s => s.time >= pos - 1e-6); if (stepIdx < 0) stepIdx = stepsArr.length;
+    satisfied = new Set();
+    refreshVisuals(true);
+  }
+  let drag = null;
+  const sw = $('scoreWrap');
+  sw.addEventListener('pointerdown', e => {
+    if (!layout || e.button > 0 || e.target.closest('.loop-h')) return;
+    drag = { id: e.pointerId, x0: e.clientX, cx0: layout.xAt(pos), moved: false, wasPlaying: playing };
+  });
+  sw.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x0;
+    if (!drag.moved && Math.abs(dx) < 8) return;
+    if (!drag.moved) { drag.moved = true; if (playing) stop(); try { sw.setPointerCapture(e.pointerId); } catch (err) { /* ok */ } }
+    seek(layout.timeAt(drag.cx0 - dx), false);
+  });
+  const endDrag = e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag; drag = null;
+    if (d.moved) { seek(pos, true); return; }
+    if (playing || e.type === 'pointercancel') return;
+    // tap: start of the tapped bar
     const r = $('score').getBoundingClientRect();
     const t = layout.timeAtX(e.clientX - r.left - scoreOff);
     const ms = song.measures.find(m => t >= m.start - 1e-6 && t < m.start + m.len);
-    song.notes.forEach(n => delete n._hit);
-    reset(ms ? ms.start : t);
-  });
+    seek(ms ? ms.start : t, true);
+  };
+  sw.addEventListener('pointerup', endDrag); sw.addEventListener('pointercancel', endDrag);
+  let wheelT = 0;
+  sw.addEventListener('wheel', e => {
+    if (!layout) return;
+    e.preventDefault();
+    if (playing) stop();
+    const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    seek(layout.timeAt(layout.xAt(pos) + d), false);
+    clearTimeout(wheelT); wheelT = setTimeout(() => seek(pos, true), 250);
+  }, { passive: false });
+
+  // ---------------- Loop a section ----------------
+  // Loop button: loops the bar you are in plus the next one; drag the two big handles to change it
+  // (they snap to bar lines). Wait mode and 100% / 50% both go back to the loop start at its end.
+  function barAt(t) { const i = song.measures.findIndex(m => t >= m.start - 1e-6 && t < m.start + m.len - 1e-6); return i < 0 ? song.measures.length - 1 : i; }
+  function setLoop(l) {
+    loop = l; loopCount = 0;
+    store.set('loop:' + song.id, loop);
+    drawLoop();
+  }
+  function drawLoop() {
+    const btn = $('loopBtn');
+    btn.classList.toggle('on', !!loop); btn.setAttribute('aria-pressed', String(!!loop));
+    let box = $('loopBox');
+    if (!loop || !layout) { if (box) box.remove(); return; }
+    if (!box) {
+      box = document.createElement('div'); box.id = 'loopBox';
+      box.innerHTML = '<div class="loop-h a" data-end="a" title="Drag to move the loop start"><span>⟨</span></div><div class="loop-h b" data-end="b" title="Drag to move the loop end"><span>⟩</span></div><div class="loop-lbl"></div>';
+      for (const h of box.querySelectorAll('.loop-h')) h.addEventListener('pointerdown', loopHandleDown);
+    }
+    if (box.parentNode !== $('score')) $('score').appendChild(box); // moving it would drop a handle's pointer capture
+    const { t0, t1 } = loopT();
+    const x0 = layout.xAt(t0) + scoreOff, x1 = layout.xAt(t1) + scoreOff;
+    box.style.left = x0 + 'px'; box.style.width = Math.max(10, x1 - x0) + 'px';
+    const na = song.measures[loop.a].num, nb = song.measures[loop.b].num;
+    box.querySelector('.loop-lbl').textContent = na === nb ? `Loop · bar ${na}` : `Loop · bars ${na}–${nb}`;
+  }
+  function loopHandleDown(e) {
+    e.preventDefault(); e.stopPropagation();
+    if (playing) stop();
+    const h = e.currentTarget, end = h.dataset.end;
+    h.setPointerCapture(e.pointerId);
+    const move = ev => {
+      const r = $('score').getBoundingClientRect();
+      const t = layout.timeAt(ev.clientX - r.left - scoreOff);
+      const bar = barAt(end === 'a' ? t + 0.01 : t - 0.01);
+      // the start handle snaps to the nearest bar line at or before the finger, the end handle to the one after
+      let { a, b } = loop;
+      if (end === 'a') { const m = song.measures[bar]; a = Math.min(b, (t - m.start) > m.len / 2 ? Math.min(bar + 1, b) : bar); }
+      else { const m = song.measures[bar]; b = Math.max(a, (t - m.start) < m.len / 2 && bar > a ? bar - 1 : bar); }
+      if (a !== loop.a || b !== loop.b) { loop = { a, b }; drawLoop(); }
+    };
+    const up = () => { h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up); setLoop(loop); seek(loopT().t0, true); };
+    h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+  }
+  $('loopBtn').onclick = () => {
+    if (!song) return;
+    if (loop) { setLoop(null); showToast('Loop off', 1200); return; }
+    const a = barAt(pos), b = Math.min(song.measures.length - 1, a + 1);
+    setLoop({ a, b });
+    seek(loopT().t0, true);
+    showToast('Looping these bars. Drag the handles to change them', 2600);
+  };
+  // jump back to the loop start without stopping (wait and tempo modes)
+  function loopBack() {
+    const { t0, t1 } = loopT();
+    loopCount++;
+    for (const n of song.notes) if (n.time >= t0 - 1e-6 && n.time < t1 - 1e-6) { delete n._hit; delete n.ev._state; }
+    pos = t0;
+    stepIdx = stepsArr.findIndex(s => s.time >= pos - 1e-6); if (stepIdx < 0) stepIdx = stepsArr.length;
+    if (mode === 'wait' && stepsArr[stepIdx]) pos = stepsArr[stepIdx].time;
+    satisfied = new Set(); clearTimeout(chordTimer); chordT.clear(); chordFailed = false;
+    if (mode !== 'wait') {
+      tempoIdx = tempoNotes.findIndex(n => n.time >= pos - 1e-6); if (tempoIdx < 0) tempoIdx = tempoNotes.length;
+      autoIdx = tempoIdx;
+      metroBeat = Math.floor(pos / (4 / song.time[1]) - 1e-6);
+    }
+    paintScoreStates();
+    refreshVisuals(true);
+    showToast(`Again · ${loopCount + 1}`, 900);
+    if (mode === 'wait') playAutoAtStep();
+  }
   window.addEventListener('keydown', e => { if (e.code === 'KeyN' && !e.repeat && !e.ctrlKey && !e.metaKey && song && !$('player').classList.contains('hidden')) toggleNames(); });
   window.addEventListener('keydown', e => { if (e.code === 'Space' && song && !$('player').classList.contains('hidden')) { e.preventDefault(); $('playBtn').click(); } });
 

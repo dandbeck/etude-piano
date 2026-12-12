@@ -210,6 +210,13 @@ const Score = (() => {
         const a = map[lo], b = map[hi];
         return (a.x + (b.x - a.x) * (time - a.time) / (b.time - a.time)) * scale;
       },
+      // continuous inverse of xAt, for dragging the score
+      timeAt(px) {
+        const xx = px / scale;
+        if (xx <= map[0].x) return map[0].time;
+        for (let i = 1; i < map.length; i++) if (map[i].x >= xx) { const a = map[i - 1], b = map[i]; return b.x > a.x ? a.time + (b.time - a.time) * (xx - a.x) / (b.x - a.x) : a.time; }
+        return map[map.length - 1].time;
+      },
       timeAtX(px) {
         const xx = px / scale;
         for (let i = 1; i < map.length; i++) if (map[i].x >= xx) return map[i - 1].time;
