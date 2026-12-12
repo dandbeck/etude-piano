@@ -18,7 +18,7 @@ const VF = process.env.VF, OUT = process.env.OUT || '/tmp';
       for (const n of s.notes) Input.emit('off', n.midi, 0);
     }
   }, k);
-  const text = () => page.evaluate(() => ({ box: document.getElementById('nameBox').innerText.replace(/\n/g, ' | '), keys: [...document.querySelectorAll('.kname')].map(e => e.textContent) }));
+  const text = () => page.evaluate(() => ({ keys: [...document.querySelectorAll('.kname')].map(e => e.textContent) }));
   await open('dminor', 'beginner'); await page.waitForTimeout(800);
   console.log('start', JSON.stringify(await text()));
   await page.screenshot({ path: OUT + '/names-letters.png' });

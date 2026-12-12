@@ -47,6 +47,11 @@ button,select{font:inherit;color:inherit}
 .lvl small{display:block;font-weight:400;color:var(--muted);font-size:11px}
 .card .del{margin-left:auto;background:none;border:0;color:var(--muted);cursor:pointer;font-size:12px}
 .note{max-width:980px;margin:16px auto 0;color:var(--muted);font-size:13px}
+.card .links{display:flex;gap:12px;flex-wrap:wrap;font-size:13px}
+.card .links a{color:var(--accent);text-decoration:none;font-weight:600;padding:4px 0}
+.sources{max-width:980px;margin:16px auto 0;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.sources summary{cursor:pointer;font-weight:700;padding:4px 0}
+.sources li{margin:6px 0}.sources a{color:var(--accent);font-weight:600}
 .unlock{display:flex;gap:8px;max-width:980px;margin:0 auto 12px}.unlock input{flex:1;max-width:260px;padding:8px 10px;border-radius:8px;border:1px solid var(--line,#ccc);background:var(--panel,#fff);color:inherit;font:inherit}
 .btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:7px 12px;cursor:pointer;box-shadow:var(--shadow);white-space:nowrap}
 .btn:hover{border-color:var(--accent)}
@@ -72,21 +77,30 @@ button,select{font:inherit;color:inherit}
 .spacer{flex:1}
 
 #scoreArea{flex:1 1 0;min-height:0;position:relative;display:flex}
-#scoreWrap{flex:1 1 0;min-width:0;position:relative;overflow-x:auto;overflow-y:hidden;background:var(--score-bg);-webkit-overflow-scrolling:touch}
+/* the score is dragged left / right to move through the song (handled in app.js), so no native scrolling */
+#scoreWrap{flex:1 1 0;min-width:0;position:relative;overflow:hidden;background:var(--score-bg);touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.icon.wide{width:auto;padding:0 9px;gap:4px;display:inline-flex;align-items:center;font-weight:700;font-size:13px}
+.icon.on{background:var(--accent);border-color:var(--accent);color:#fff}
+/* loop: shaded bars with a big handle at each end */
+#loopBox{position:absolute;top:0;bottom:0;background:rgba(59,111,216,.12);border-left:3px solid var(--accent);border-right:3px solid var(--accent);pointer-events:none;z-index:2}
+.loop-h{position:absolute;bottom:6px;width:44px;height:44px;pointer-events:auto;touch-action:none;cursor:ew-resize;display:grid;place-items:center}
+.loop-h span{width:30px;height:38px;border-radius:9px;background:var(--accent);color:#fff;font-weight:800;font-size:18px;display:grid;place-items:center;box-shadow:0 2px 6px rgba(0,0,0,.3)}
+.loop-h.a{left:-23px}.loop-h.b{right:-23px}
+.loop-lbl{position:absolute;top:4px;left:8px;font-size:12px;font-weight:700;color:var(--accent);white-space:nowrap}
 #score{position:relative;height:100%;display:flex;align-items:center}
 #score svg{display:block}
 #cursor{position:absolute;top:0;bottom:0;width:3px;background:rgba(59,111,216,.55);border-radius:2px;pointer-events:none;transform:translateX(-1px)}
 #msg{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:rgba(20,22,28,.85);color:#fff;padding:6px 12px;border-radius:999px;font-size:13px;pointer-events:none;transition:opacity .3s;z-index:3;white-space:nowrap}
 
-.lower{display:flex;align-items:stretch;background:var(--panel);border-top:1px solid var(--line);flex:none;height:clamp(96px,36vh,200px)}
-@media (orientation:portrait){.lower{height:clamp(96px,20vh,180px)}}
-.hand{flex:none;width:78px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px 2px}
-.hand svg{width:70px;height:auto}
-.hand .lbl{font-size:11px;color:var(--muted);margin-top:-2px}
-#kbWrap{flex:1;position:relative;min-width:0;overflow:hidden}
+/* piano on top (seen from above, the player sits below it): a strip above the keys with the names of the
+   notes to play, the keys, then the space in front of the keys where the hands and wrists are */
+.lower{display:flex;align-items:stretch;background:#24211f;border-bottom:1px solid var(--line);flex:none;height:clamp(150px,44vh,280px)}
+@media (orientation:portrait){.lower{height:clamp(130px,26vh,220px)}}
+#kbWrap{flex:1;position:relative;min-width:0;overflow:hidden;--strip:26px;--bed:24%}
+#nameStrip{position:absolute;left:0;right:0;top:0;height:var(--strip);background:linear-gradient(#17171a,#2b2a2e);border-bottom:3px solid #8a1f1f;box-shadow:inset 0 -1px 0 rgba(255,255,255,.08)}
+#keyboard{position:absolute;left:0;right:0;top:var(--strip);height:calc(100% - var(--strip) - var(--bed));touch-action:none;user-select:none}
+#handBed{position:absolute;left:0;right:0;bottom:0;height:var(--bed);background:linear-gradient(#3a3531,#24211f);pointer-events:none}
 .hands-layer{position:absolute;left:0;top:0;pointer-events:none;z-index:3}
-.hand{display:none!important}
-#keyboard{position:relative;height:100%;min-height:96px;touch-action:none;user-select:none}
 .key{position:absolute;top:0;border-radius:0 0 5px 5px;transition:background .06s}
 .key.w{background:var(--wkey);border:1px solid #b9b5ab;height:100%;z-index:1}
 .key.b{background:var(--bkey);height:62%;z-index:2;border:1px solid #000}
@@ -112,16 +126,12 @@ button,select{font:inherit;color:inherit}
 /* note names: faint names on every white key (optional), a big name on each key to play now,
    and a large readout over the part of the score already played */
 .key .lab.all{color:#a9a59c}
-.kname{position:absolute;z-index:5;top:4px;transform:translateX(-50%);min-width:22px;padding:1px 5px;border-radius:7px;background:#fff;color:#1d1f24;border:2px solid #b4520c;font-weight:800;font-size:15px;line-height:18px;text-align:center;white-space:nowrap;pointer-events:none;box-shadow:0 1px 3px rgba(0,0,0,.35)}
-.kname.b{background:#1d1f24;color:#fff}
+/* names of the notes to play, written above their keys; a small pointer marks the key */
+.kname{position:absolute;z-index:5;bottom:3px;transform:translateX(-50%);min-width:20px;padding:0 5px;border-radius:6px;background:#fff;color:#1d1f24;border:2px solid var(--rh);font-weight:800;font-size:14px;line-height:17px;text-align:center;white-space:nowrap;pointer-events:none}
+.kname.L{border-color:var(--lh)}
+.kname.soon{background:transparent;color:#bdb8ae;border-color:transparent;font-weight:700}
+.kname.q{color:#8b877e}
 .kname sub,.nb sub{font-size:.6em;font-weight:600;vertical-align:baseline;position:relative;top:.25em;margin-left:1px;opacity:.75}
-#nameBox{position:absolute;left:max(8px,env(safe-area-inset-left));top:8px;z-index:4;display:flex;flex-direction:column;gap:2px;background:rgba(255,253,248,.93);border:1px solid #dcd8cf;border-radius:12px;padding:4px 12px;box-shadow:0 2px 8px rgba(0,0,0,.18);pointer-events:none;color:#1d1f24}
-#nameBox:empty{display:none}
-.nb{display:flex;align-items:center;gap:8px;font-size:30px;font-weight:800;line-height:1.1;letter-spacing:.01em}
-.nb .h{font-size:11px;font-weight:700;color:#fff;border-radius:5px;padding:1px 5px;letter-spacing:0}
-.nb.R .h{background:var(--rh)} .nb.L .h{background:var(--lh)}
-.nb .plus{color:#9a958b;font-weight:600;font-size:.7em}
-.nb .q{color:#b8b3a8}
 #namesBtn{font-weight:800;font-size:12px;width:auto;padding:0 8px;letter-spacing:.02em}
 #namesBtn.on{background:var(--accent);border-color:var(--accent);color:#fff}
 
@@ -142,14 +152,13 @@ button,select{font:inherit;color:inherit}
 }
 @media (max-height:430px){
   /* phone in landscape: smaller piano so both staves stay readable */
-  .lower{height:clamp(76px,27vh,120px)}
+  .lower{height:clamp(120px,43vh,170px)}
+  #kbWrap{--strip:22px;--bed:22%}
   .bar{padding-top:3px;padding-bottom:3px}
   .stat{font-size:12px}
-  .hand{width:64px}.hand svg{width:58px}
   .icon{width:30px;height:28px}
   .seg button{padding:4px 8px}
-  .nb{font-size:24px}
-  .kname{top:3px;font-size:13px;line-height:16px;min-width:19px;padding:0 4px}
+  .kname{bottom:2px;font-size:13px;line-height:15px;min-width:18px;padding:0 4px}
 }
 </style>
 </head>
@@ -167,6 +176,14 @@ button,select{font:inherit;color:inherit}
   </div>
   <div class="unlock hidden" id="unlockBox"><input type="password" id="unlockPw" placeholder="Password" autocomplete="current-password"><button class="btn primary" id="unlockGo">Unlock</button></div>
   <div class="lib-list" id="libList"></div>
+  <details class="sources" id="sources"><summary>Where to find free sheet music</summary><ul>
+    <li><a href="https://imslp.org" target="_blank" rel="noopener">IMSLP</a>: the biggest free library of public-domain classical scores (PDF). Free; a short wait before each download unless you subscribe.</li>
+    <li><a href="https://www.mutopiaproject.org" target="_blank" rel="noopener">Mutopia Project</a>: free classical scores, each with a MIDI file you can import here with <b>Import MIDI</b>.</li>
+    <li><a href="https://musescore.com/sheetmusic" target="_blank" rel="noopener">MuseScore.com</a>: community arrangements of pop, film and game songs. Reading and listening in the browser is free; downloading most copyrighted songs needs a paid plan, public-domain ones are often free. A downloaded MIDI or MusicXML imports here.</li>
+    <li><a href="https://www.8notes.com/piano/" target="_blank" rel="noopener">8notes</a>: free easy and intermediate arrangements of classical favourites.</li>
+    <li><a href="https://musopen.org/sheetmusic/" target="_blank" rel="noopener">Musopen</a>: free public-domain scores and recordings.</li>
+    <li>YouTube piano tutorials: each song card has a <b>Watch tutorials</b> link. Many show the player's hands from above, or falling notes.</li>
+  </ul></details>
   <p class="note">Every song comes as <b>Beginner</b> (melody alone in the right hand, single bass notes in the left) and <b>Intermediate</b> (some two-note chords, fuller left-hand chords); neither uses the pedal. Built-in songs are public-domain compositions. To practise anything else, import a MIDI or uncompressed MusicXML (.musicxml) file you own; it stays on this device and gets both levels automatically.</p>
 </section>
 
@@ -185,19 +202,18 @@ button,select{font:inherit;color:inherit}
       <button data-hands="R">R</button>
     </div>
     <button class="icon play" id="playBtn" title="Play / pause (space)" aria-label="Play"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
-    <button class="icon" id="restartBtn" title="Back to start" aria-label="Restart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v5h5"/></svg></button>
+    <button class="icon wide" id="loopBtn" title="Loop a section" aria-label="Loop a section" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/></svg>Loop</button>
+    <button class="icon" id="restartBtn" title="Back to start (or loop start)" aria-label="Restart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v5h5"/></svg></button>
     <span class="stat" id="stat"></span>
     <span class="spacer"></span>
     <button class="icon" id="namesBtn" title="Show note names (N)" aria-label="Show note names" aria-pressed="false">C D E</button>
     <button class="icon" id="soundBtn" title="Sound and note name options" aria-label="Sound options"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg></button>
     <button class="icon" id="connBtn" title="Connect piano" aria-label="Connect piano"><span class="dot" id="barDot"></span></button>
   </div>
-  <div id="scoreArea"><div id="scoreWrap"><div id="score"></div><div id="msg" style="opacity:0"></div></div><div id="nameBox" aria-live="polite"></div></div>
   <div class="lower" id="lower">
-    <div class="hand" id="handL"></div>
-    <div id="kbWrap"><div id="keyboard"></div></div>
-    <div class="hand" id="handR"></div>
+    <div id="kbWrap"><div id="nameStrip" aria-live="polite"></div><div id="keyboard"></div><div id="handBed"></div></div>
   </div>
+  <div id="scoreArea"><div id="scoreWrap"><div id="score"></div><div id="msg" style="opacity:0"></div></div></div>
 </section>
 <div id="rotate">Turn your phone sideways for the best view</div>
 
@@ -1347,6 +1363,13 @@ const Score = (() => {
         const a = map[lo], b = map[hi];
         return (a.x + (b.x - a.x) * (time - a.time) / (b.time - a.time)) * scale;
       },
+      // continuous inverse of xAt, for dragging the score
+      timeAt(px) {
+        const xx = px / scale;
+        if (xx <= map[0].x) return map[0].time;
+        for (let i = 1; i < map.length; i++) if (map[i].x >= xx) { const a = map[i - 1], b = map[i]; return b.x > a.x ? a.time + (b.time - a.time) * (xx - a.x) / (b.x - a.x) : a.time; }
+        return map[map.length - 1].time;
+      },
       timeAtX(px) {
         const xx = px / scale;
         for (let i = 1; i < map.length; i++) if (map[i].x >= xx) return map[i - 1].time;
@@ -1358,57 +1381,96 @@ const Score = (() => {
   return { render, heightFor };
 })();
 
-// Animated hands drawn over the on-screen keyboard. Fingertips glide to the keys they should play,
-// using the app's computed fingering; the finger that plays next dips and shows its number.
+// Two hands seen from above, the way a camera over the piano sees a player's hands: fingertips rest on the
+// keys, knuckles just past the front edge of the keys, the back of the hand and wrist below the keyboard.
+// Fingertips glide to the keys they should play (from the app's fingering); the finger to play next is
+// outlined in the hand's colour and shows its number, and dips when you play it.
 const Hands = (() => {
   const NS = 'http://www.w3.org/2000/svg';
   const mk = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
   // left-to-right slot of each finger: right hand thumb on the left, left hand thumb on the right
   const slot = (hand, f) => (hand === 'R' ? f - 1 : 5 - f);
-  const SKIN = '#efc4a3', EDGE = '#a76a4a', CREASE = 'rgba(140,80,50,.55)', NAIL = '#f9e3d6';
-  const SEGS = [3, 3, 3, 3, 3];
+  const EDGE = '#9a5f43', NAIL = '#f6d7cc', NAIL_EDGE = '#c98f7a', WRINKLE = 'rgba(120,64,40,.28)';
+  // finger widths and lengths in white-key widths (a real index finger is about 0.75 of a key wide)
+  const WIDTH = { 1: 0.86, 2: 0.74, 3: 0.76, 4: 0.7, 5: 0.6 };
+  const REST = { 1: 0, 2: 0.1, 3: 0, 4: 0.08, 5: 0.22 }; // how much shorter each finger reaches when free
+  let uid = 0;
+
+  // a tapered finger: round tip at b, width wa at a and wb at b, with a slight bulge at the middle joint
+  function fingerPath(a, b, wa, wb) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, nx = -uy, ny = ux;
+    const ra = wa / 2, rb = wb / 2, rm = (ra + rb) / 2 * 1.04;
+    const m = [a[0] + dx * 0.55, a[1] + dy * 0.55];
+    const P = (p, r, s) => `${(p[0] + nx * r * s).toFixed(1)},${(p[1] + ny * r * s).toFixed(1)}`;
+    const tip = [b[0] + ux * rb * 1.1, b[1] + uy * rb * 1.1];
+    const base = [a[0] - ux * ra * 0.6, a[1] - uy * ra * 0.6];
+    return `M${P(a, ra, 1)} Q${P(m, rm, 1.08)} ${P(b, rb, 1)} Q${(tip[0] + nx * rb * 0.95).toFixed(1)},${(tip[1] + ny * rb * 0.95).toFixed(1)} ${tip[0].toFixed(1)},${tip[1].toFixed(1)}` +
+      ` Q${(tip[0] - nx * rb * 0.95).toFixed(1)},${(tip[1] - ny * rb * 0.95).toFixed(1)} ${P(b, rb, -1)} Q${P(m, rm, -1.08)} ${P(a, ra, -1)}` +
+      ` Q${P(base, ra, 0)} ${P(a, ra, 1)} Z`;
+  }
+  // smooth closed curve through points (Catmull-Rom as cubic Béziers)
+  function smooth(P) {
+    const n = P.length; let d = `M${P[0][0].toFixed(1)},${P[0][1].toFixed(1)}`;
+    for (let i = 0; i < n; i++) {
+      const p0 = P[(i - 1 + n) % n], p1 = P[i], p2 = P[(i + 1) % n], p3 = P[(i + 2) % n];
+      const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6], c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+      d += ` C${c1[0].toFixed(1)},${c1[1].toFixed(1)} ${c2[0].toFixed(1)},${c2[1].toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+    }
+    return d + ' Z';
+  }
+  const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  // a short curved line across the finger at fraction t from a to b (skin wrinkles over a joint)
+  function across(a, b, t, w, bow = 1.5) {
+    const p = lerp(a, b, t), dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L, r = w * 0.28;
+    return `M${(p[0] + nx * r).toFixed(1)},${(p[1] + ny * r).toFixed(1)} Q${(p[0] + dx / L * bow).toFixed(1)},${(p[1] + dy / L * bow).toFixed(1)} ${(p[0] - nx * r).toFixed(1)},${(p[1] - ny * r).toFixed(1)}`;
+  }
 
   function create(container, geom) {
+    const id = 'hd' + (++uid);
     const svg = mk('svg', { class: 'hands-layer', 'aria-hidden': 'true' });
     container.appendChild(svg);
+    const defs = mk('defs', {}, svg);
     const hands = {};
     for (const h of ['L', 'R']) {
-      const g = mk('g', { class: 'hand-' + h, style: 'filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))' }, svg);
-      // the hand is drawn as thick round-capped strokes: an edge-coloured layer, a highlight layer for the
-      // finger to play, then a skin layer on top, so palm, thumb and fingers merge into one outline
+      // skin: warm light tone on the back of the hand, a little darker toward the wrist and the edges
+      const grad = mk('radialGradient', { id: `${id}-skin-${h}`, gradientUnits: 'userSpaceOnUse' }, defs);
+      [['0', '#f6d2b8'], ['0.55', '#ecbf9f'], ['1', '#cf9677']].forEach(([o, c]) => mk('stop', { offset: o, 'stop-color': c }, grad));
+      const g = mk('g', { class: 'hand-' + h, style: 'filter:drop-shadow(0 3px 4px rgba(0,0,0,.38))' }, svg);
       const layers = {};
-      for (const name of ['edge', 'hi', 'skin', 'detail']) layers[name] = mk('g', { 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g);
-      const palmEdge = mk('path', { fill: EDGE, stroke: EDGE, 'stroke-width': 2.4 }, layers.edge);
-      const palmSkin = mk('path', { fill: SKIN, stroke: 'none' }, layers.skin);
+      for (const name of ['hi', 'edge', 'skin', 'shade', 'detail']) layers[name] = mk('g', {}, g);
+      const fill = `url(#${id}-skin-${h})`;
+      const palmEdge = mk('path', { fill: 'none', stroke: EDGE, 'stroke-width': 2.2 }, layers.edge);
+      const palmSkin = mk('path', { fill }, layers.skin);
+      const sleeve = mk('path', { fill: h === 'R' ? '#3a4152' : '#394150' }, layers.detail);
+      const tendons = mk('path', { fill: 'none', stroke: 'rgba(255,240,228,.35)', 'stroke-width': 1.6, 'stroke-linecap': 'round' }, layers.shade);
       const hiColor = h === 'R' ? 'var(--rh)' : 'var(--lh)';
       const fingers = [];
       for (let f = 1; f <= 5; f++) {
-        const segs = [];
-        for (let k = 0; k < SEGS[f - 1]; k++) {
-          segs.push({
-            edge: mk('line', { stroke: EDGE }, layers.edge),
-            hi: mk('line', { stroke: hiColor }, layers.hi),
-            skin: mk('line', { stroke: SKIN }, layers.skin),
-          });
-        }
-        const creases = [mk('path', { fill: 'none', stroke: CREASE, 'stroke-width': 1 }, layers.detail), mk('path', { fill: 'none', stroke: CREASE, 'stroke-width': 1 }, layers.detail)];
-        const knuckle = mk('path', { fill: 'none', stroke: CREASE, 'stroke-width': 1, opacity: 0.7 }, layers.detail);
-        const nail = mk('ellipse', { fill: NAIL, stroke: '#d8a487', 'stroke-width': 0.7 }, layers.detail);
-        const badge = mk('circle', { r: 9, fill: hiColor, stroke: '#fff', 'stroke-width': 1.5 }, layers.detail);
-        const num = mk('text', { 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 700, fill: '#fff', 'dominant-baseline': 'central' }, layers.detail);
-        num.textContent = f;
-        fingers.push({ f, segs, creases, knuckle, nail, badge, num, x: null, tx: null, down: 0, tdown: 0, active: false });
+        fingers.push({
+          f,
+          hi: mk('path', { fill: 'none', stroke: hiColor, 'stroke-width': 5, 'stroke-linejoin': 'round' }, layers.hi),
+          edge: mk('path', { fill: 'none', stroke: EDGE, 'stroke-width': 2.2 }, layers.edge),
+          skin: mk('path', { fill }, layers.skin),
+          shine: mk('path', { fill: 'none', stroke: 'rgba(255,244,236,.28)', 'stroke-linecap': 'round' }, layers.shade),
+          wrinkles: mk('path', { fill: 'none', stroke: WRINKLE, 'stroke-width': 1, 'stroke-linecap': 'round' }, layers.shade),
+          nail: mk('path', { fill: NAIL, stroke: NAIL_EDGE, 'stroke-width': 0.8 }, layers.detail),
+          badge: mk('circle', { r: 8.5, fill: hiColor, stroke: '#fff', 'stroke-width': 1.5 }, layers.detail),
+          num: mk('text', { 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 700, fill: '#fff', 'dominant-baseline': 'central' }, layers.detail),
+          x: null, tx: null, down: 0, tdown: 0, active: false, assigned: false, tblack: false,
+        });
+        fingers[f - 1].num.textContent = f;
       }
-      hands[h] = { g, palmEdge, palmSkin, fingers, visible: false, dim: false };
+      hands[h] = { g, grad, palmEdge, palmSkin, sleeve, tendons, fingers, visible: false, dim: false };
     }
 
-    let W = 0, H = 0, ww = 20;
+    let W = 0, H = 0, ww = 20, ky0 = 0, ky1 = 60, kb = 37;
     function resize() {
       const r = container.getBoundingClientRect();
       W = r.width; H = r.height;
       svg.setAttribute('width', W); svg.setAttribute('height', H);
       svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
       ww = geom.whiteWidth();
+      const k = geom.keys(); ky0 = k.top; ky1 = k.bottom; kb = k.blackBottom;
     }
 
     // anchors: [{f, midi, active}] for one hand
@@ -1418,7 +1480,6 @@ const Hands = (() => {
       const pts = anchors.filter(a => a.f).map(a => ({ s: slot(h, a.f), x: geom.cx(a.midi), black: geom.black(a.midi), f: a.f, active: a.active }));
       if (!pts.length) { if (!hd.visible) return; hd.fingers.forEach(fi => { fi.tdown = 0; fi.active = false; }); return; }
       hd.visible = true;
-      // one point per slot
       const bySlot = new Map(); for (const p of pts) if (!bySlot.has(p.s) || p.active) bySlot.set(p.s, p);
       const sorted = [...bySlot.values()].sort((a, b) => a.s - b.s);
       const sp = ww * 1.02;
@@ -1430,105 +1491,109 @@ const Hands = (() => {
         else if (lo && lo.s === s) x = lo.x;
         else if (lo) x = lo.x + (s - lo.s) * sp;
         else x = hi.x - (hi.s - s) * sp;
-        // extra room next to the thumb
-        if (fi.f === 1 && !bySlot.has(s)) x += (h === 'R' ? -1 : 1) * ww * 0.25;
         const p = bySlot.get(s);
-        fi.tx = x;
-        fi.tblack = p ? p.black : false;
-        fi.active = !!(p && p.active);
-        fi.tdown = fi.active ? 1 : 0;
-        fi.assigned = !!p;
+        fi.tx = x; fi.tblack = p ? p.black : false; fi.active = !!(p && p.active); fi.tdown = fi.active ? 1 : 0; fi.assigned = !!p;
       }
-      // keep fingers in order and not overlapping
       const order = hd.fingers.slice().sort((a, b) => slot(h, a.f) - slot(h, b.f));
-      for (let i = 1; i < order.length; i++) if (order[i].tx < order[i - 1].tx + ww * 0.55) order[i].tx = order[i - 1].tx + ww * 0.55;
+      for (let i = 1; i < order.length; i++) if (order[i].tx < order[i - 1].tx + ww * 0.6) order[i].tx = order[i - 1].tx + ww * 0.6;
       for (const fi of hd.fingers) if (fi.x == null) fi.x = fi.tx;
     }
 
     function pulse(h, f) { const fi = hands[h].fingers[f - 1]; if (fi) fi.down = 1.6; }
 
-    const setLine = (el, a, b, w) => { el.setAttribute('x1', a[0]); el.setAttribute('y1', a[1]); el.setAttribute('x2', b[0]); el.setAttribute('y2', b[1]); el.setAttribute('stroke-width', w); };
-    const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-    function crease(a, b, t, w) { // short line across the finger at fraction t from a to b
-      const p = lerp(a, b, t), dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L, r = w * 0.32;
-      return `M${p[0] + nx * r},${p[1] + ny * r} Q${p[0] + dx / L * 2},${p[1] + dy / L * 2} ${p[0] - nx * r},${p[1] - ny * r}`;
-    }
-
     function frame(dt) {
-      const k = Math.min(1, dt * 14);
-      const fw = Math.max(9, Math.min(28, ww * 0.64));
+      const k = Math.min(1, dt * 12);
+      const KH = ky1 - ky0, bed = H - ky1;
+      // finger width from the key width, but never so wide that a short keyboard looks crowded
+      const unit = Math.max(9, Math.min(34, ww, KH * 0.42));
       for (const h of ['L', 'R']) {
         const hd = hands[h];
         hd.g.style.display = hd.visible ? '' : 'none';
         if (!hd.visible) continue;
-        hd.g.style.opacity = hd.dim ? 0.4 : 0.92;
-        const out = h === 'R' ? -1 : 1; // direction of the thumb side
+        hd.g.style.opacity = hd.dim ? 0.42 : 1;
+        const out = h === 'R' ? -1 : 1; // toward the thumb
         for (const fi of hd.fingers) { fi.x += (fi.tx - fi.x) * k; fi.down += (fi.tdown - fi.down) * Math.min(1, dt * 10); }
         const F = hd.fingers;
         const cx = (F[1].x + F[2].x + F[3].x + F[4].x) / 4;
-        const kY = H * 0.74;
+        // knuckles of fingers 2-5 sit on an arc just past the front of the keys (middle finger highest)
+        const kY = ky1 + Math.max(4, bed * 0.28);
         const knuck = {}, tips = {};
-        // fingers 2-5: knuckles sit on a gentle arc across the back of the hand
         for (const fi of F.slice(1)) {
           const s = slot(h, fi.f) - (h === 'R' ? 1 : 0); // 0..3 left to right among fingers 2-5
-          const nat = cx + (s - 1.5) * ww * 0.98;
-          const kx = nat * 0.55 + fi.x * 0.45;
-          const ky = kY + [0, 0, H * 0.012, 0, H * 0.01, H * 0.05][fi.f];
-          const rest = { 2: 0.40, 3: 0.36, 4: 0.40, 5: 0.50 }[fi.f];
-          let ty = fi.assigned ? (fi.tblack ? H * 0.28 : H * 0.44) : H * rest;
-          if (fi.f === 5 && fi.assigned && !fi.tblack) ty = H * 0.5;
-          ty += fi.down * H * 0.035;
+          const nat = cx + (s - 1.5) * unit * 0.95;
+          const kx = nat * 0.45 + fi.x * 0.55; // knuckles spread with the fingers, but less
+          const ky = kY + { 2: 2, 3: 0, 4: 3, 5: 9 }[fi.f] * unit / 20;
+          // tip: on a white key in front of the black keys, on a black key near its end; free fingers hover nearer the edge
+          let ty = fi.assigned ? (fi.tblack ? kb - KH * 0.1 : ky0 + KH * 0.8) : ky0 + KH * (0.8 + REST[fi.f]);
+          ty = Math.min(ty, ky - unit * 1.3);
+          ty += fi.down * KH * 0.05;
           knuck[fi.f] = [kx, ky]; tips[fi.f] = [fi.x, ty];
         }
-        // thumb: grows from the lower side of the palm, angled in, two segments
-        const th = F[0];
-        const k2 = knuck[2];
-        const cmc = [k2[0] + out * ww * 1.15, kY + H * 0.36];
-        let tty = th.assigned ? (th.tblack ? H * 0.36 : H * 0.54) : H * 0.6;
-        tty += th.down * H * 0.035;
+        // thumb: from the base of the palm on the thumb side, angled in toward the keys
+        const th = F[0], k2 = knuck[2];
+        // a thumb lies flatter than the fingers: its tip plays near the front edge of the key, and when free it
+        // stays tucked in next to the index finger
+        const cmc = [k2[0] + out * unit * 1.25, kY + unit * 1.6];
+        if (!th.assigned) th.x = th.tx = k2[0] + out * unit * 1.1;
+        let tty = th.assigned ? (th.tblack ? kb - KH * 0.02 : ky0 + KH * 0.9) : ky1 - unit * 0.1;
+        tty = Math.max(tty, kY - unit * 2.6);
+        tty += th.down * KH * 0.04;
         const ttip = [th.x, tty];
-        const mcp0 = lerp(cmc, ttip, 0.48);
-        const mcp = [mcp0[0] + out * ww * 0.35, mcp0[1] + H * 0.02]; // knuckle bulges outward
+        // a stretched thumb pulls its base along, so it reads as a thumb and not a long finger
+        const reach = (ttip[0] - k2[0]) * out - unit * 1.4;
+        if (reach > 0) cmc[0] += out * reach * 0.6;
+        const mcp0 = lerp(cmc, ttip, 0.5);
+        const mcp = [mcp0[0] + out * unit * 0.4, mcp0[1] + unit * 0.2];
         tips[1] = ttip; knuck[1] = mcp;
-        // palm outline (index knuckle -> little knuckle -> down to the wrist -> thumb base)
-        const k5 = knuck[5], k3 = knuck[3], k4 = knuck[4];
-        const wristY = H * 1.6;
+        // back of the hand: index knuckle, across the knuckles, down the little-finger side to the wrist, back up the thumb side
+        const k3 = knuck[3], k4 = knuck[4], k5 = knuck[5];
+        const wristY = H + unit * 1.2;
+        const wx = (k2[0] + k5[0]) / 2 + out * unit * 0.25, half = Math.max(unit * 1.55, Math.abs(k5[0] - k2[0]) * 0.42);
         const P = [
-          [k2[0] + out * fw * 0.35, k2[1] + fw * 0.1], [k3[0], k3[1] - fw * 0.3], [k4[0], k4[1] - fw * 0.25],
-          [k5[0] - out * fw * 0.45, k5[1] + fw * 0.1], [k5[0] - out * fw * 0.6, kY + H * 0.3], [k5[0] - out * fw * 0.4, wristY],
-          [cmc[0] + out * fw * 0.5, wristY], [cmc[0] + out * fw * 0.55, cmc[1]], [mcp[0] - out * fw * 0.1, mcp[1] + fw * 0.4],
+          [k2[0] + out * unit * 0.32, k2[1] + unit * 0.05], [k2[0], k2[1] - unit * 0.32], [k3[0], k3[1] - unit * 0.34], [k4[0], k4[1] - unit * 0.3],
+          [k5[0] - out * unit * 0.1, k5[1] - unit * 0.24], [k5[0] - out * unit * 0.4, k5[1] + unit * 0.3],
+          [lerp([k5[0] - out * unit * 0.45, 0], [wx - out * half, 0], 0.5)[0], (k5[1] + wristY) / 2],
+          [wx - out * half, wristY], [wx + out * half, wristY],
+          [cmc[0] + out * unit * 0.45, cmc[1] + unit * 0.5], [mcp[0] + out * unit * 0.1, mcp[1] + unit * 0.2],
         ];
-        const d = 'M' + P.map(p => p.join(',')).join(' L') + ' Z';
+        const d = smooth(P);
         hd.palmEdge.setAttribute('d', d); hd.palmSkin.setAttribute('d', d);
+        // shirt cuff at the very bottom, when there is room for it
+        const cy = H - Math.min(10, bed * 0.18);
+        hd.sleeve.setAttribute('d', `M${wx - out * half * 1.25},${H + 2} L${wx - out * half * 1.15},${cy} Q${wx},${cy - 4} ${wx + out * half * 1.15},${cy} L${wx + out * half * 1.25},${H + 2} Z`);
+        hd.sleeve.style.display = bed > 30 ? '' : 'none';
+        // skin light: brightest over the middle knuckles
+        const mid = [(k3[0] + k4[0]) / 2, kY + unit * 0.6];
+        hd.grad.setAttribute('cx', mid[0]); hd.grad.setAttribute('cy', mid[1]); hd.grad.setAttribute('fx', mid[0] - out * unit * 0.5); hd.grad.setAttribute('fy', mid[1] - unit * 0.3);
+        hd.grad.setAttribute('r', unit * 4.2);
+        // faint tendons from each knuckle toward the wrist
+        let td = '';
+        for (const f of [2, 3, 4, 5]) { const a = knuck[f], b = [wx + (a[0] - wx) * 0.35, wristY - unit * 0.2]; td += `M${lerp(a, b, 0.12).map(v => v.toFixed(1)).join(',')} L${lerp(a, b, 0.62).map(v => v.toFixed(1)).join(',')} `; }
+        hd.tendons.setAttribute('d', td);
         for (const fi of F) {
-          const w = fi.f === 1 ? fw * 1.18 : fw * (fi.f === 5 ? 0.86 : 1);
-          let pts;
-          if (fi.f === 1) pts = [cmc, mcp, lerp(mcp, ttip, 0.5), ttip];
-          else { const a = knuck[fi.f], b = tips[fi.f]; pts = [a, lerp(a, b, 0.46), lerp(a, b, 0.76), b]; }
-          const widths = fi.f === 1 ? [w * 1.45, w * 1.0, w * 0.92] : [w, w * 0.93, w * 0.86];
-          fi.segs.forEach((sg, i) => {
-            const a = pts[i], b = pts[i + 1];
-            setLine(sg.edge, a, b, widths[i] + 2.4);
-            setLine(sg.skin, a, b, widths[i]);
-            setLine(sg.hi, a, b, widths[i] + 6);
-            sg.hi.style.display = fi.active && !(fi.f === 1 && i === 0) ? '' : 'none'; // don't outline the thumb's base, it merges into the palm
-          });
-          const last = pts[pts.length - 1], prev = pts[pts.length - 2];
-          fi.creases[0].setAttribute('d', crease(pts[1], pts[2], 0.02, widths[1]));
-          fi.creases[1].setAttribute('d', crease(pts[2], pts[3], 0.02, widths[2]));
-          fi.knuckle.setAttribute('d', fi.f === 1 ? '' : crease(pts[0], pts[1], 0.1, widths[0]));
-          // nail near the tip, pointing along the finger
-          const ux = (last[0] - prev[0]), uy = (last[1] - prev[1]), L = Math.hypot(ux, uy) || 1;
-          const nw = widths[widths.length - 1];
-          const nc = [last[0] - ux / L * nw * 0.15, last[1] - uy / L * nw * 0.15];
-          fi.nail.setAttribute('cx', nc[0]); fi.nail.setAttribute('cy', nc[1]);
-          fi.nail.setAttribute('rx', nw * 0.3); fi.nail.setAttribute('ry', nw * 0.38);
-          fi.nail.setAttribute('transform', `rotate(${Math.atan2(uy, ux) * 180 / Math.PI + 90} ${nc[0]} ${nc[1]})`);
+          const base = WIDTH[fi.f] * unit;
+          let a, b, wa, wb;
+          if (fi.f === 1) { a = lerp(cmc, mcp, 0.35); b = ttip; wa = base * 1.3; wb = base * 0.84; }
+          else { a = [knuck[fi.f][0], knuck[fi.f][1] + unit * 0.25]; b = tips[fi.f]; wa = base; wb = base * 0.82; }
+          const fp = fingerPath(a, b, wa, wb);
+          fi.edge.setAttribute('d', fp); fi.skin.setAttribute('d', fp); fi.hi.setAttribute('d', fp);
+          fi.hi.style.display = fi.active ? '' : 'none';
+          // light along the top of the finger, wrinkles over the two joints
+          const s0 = lerp(a, b, fi.f === 1 ? 0.35 : 0.12), s1 = lerp(a, b, 0.86), sh = -wb * 0.12;
+          fi.shine.setAttribute('d', `M${(s0[0] + sh).toFixed(1)},${s0[1].toFixed(1)} L${(s1[0] + sh).toFixed(1)},${s1[1].toFixed(1)}`);
+          fi.shine.setAttribute('stroke-width', Math.max(1.5, wb * 0.22));
+          fi.wrinkles.setAttribute('d', fi.f === 1 ? across(a, b, 0.62, wb * 1.05) : across(a, b, 0.52, wa) + ' ' + across(a, b, 0.78, wb));
+          // nail: a rounded oblong at the tip, pointing along the finger
+          const ux = b[0] - a[0], uy = b[1] - a[1], L = Math.hypot(ux, uy) || 1, nxv = ux / L, nyv = uy / L;
+          const nc = [b[0] + nxv * wb * 0.05, b[1] + nyv * wb * 0.05];
+          const nw = wb * 0.33, nl = wb * 0.5, ang = Math.atan2(uy, ux) * 180 / Math.PI - 90;
+          fi.nail.setAttribute('d', `M${-nw},${-nl * 0.55} Q${-nw},${nl * 0.75} 0,${nl * 0.78} Q${nw},${nl * 0.75} ${nw},${-nl * 0.55} Q0,${-nl * 0.75} ${-nw},${-nl * 0.55} Z`);
+          fi.nail.setAttribute('transform', `translate(${nc[0].toFixed(1)} ${nc[1].toFixed(1)}) rotate(${ang.toFixed(1)})`);
           const showBadge = fi.active || fi.down > 0.4;
           fi.badge.style.display = fi.num.style.display = showBadge ? '' : 'none';
-          const by = last[1] - nw * 0.9;
-          fi.badge.setAttribute('cx', last[0]); fi.badge.setAttribute('cy', by);
-          fi.num.setAttribute('x', last[0]); fi.num.setAttribute('y', by);
+          const by = b[1] + wb * 0.95; // on the finger, just behind the nail, so the key itself stays visible
+          fi.badge.setAttribute('cx', b[0]); fi.badge.setAttribute('cy', by);
+          fi.num.setAttribute('x', b[0]); fi.num.setAttribute('y', by);
         }
       }
     }
@@ -1556,7 +1621,7 @@ const Hands = (() => {
     const groups = new Map();
     const add = (s, builtin) => {
       const base = s.id.replace(/-(easy|advanced|beginner|intermediate|original)$/, '');
-      if (!groups.has(base)) groups.set(base, { base, title: s.title, composer: s.composer, levels: {}, builtin });
+      if (!groups.has(base)) groups.set(base, { base, title: s.title, composer: s.composer, levels: {}, builtin, private: !!s.private });
       groups.get(base).levels[s.level] = s;
     };
     builtIn.forEach(s => add(s, true));
@@ -1587,6 +1652,14 @@ const Hands = (() => {
         row.appendChild(del);
       }
       card.appendChild(row);
+      // free study links: video tutorials (many show the player's hands) and sheet music to read
+      const q = encodeURIComponent(`${g.title} ${(g.composer || '').replace(/, transposed$/, '')}`.trim());
+      const links = document.createElement('div'); links.className = 'links';
+      const pd = g.builtin && !g.private;
+      links.innerHTML = `<a href="https://www.youtube.com/results?search_query=${q}%20piano%20tutorial" target="_blank" rel="noopener">▶ Watch tutorials</a>` +
+        (pd ? `<a href="https://imslp.org/index.php?search=${q}" target="_blank" rel="noopener">Free score (IMSLP)</a>` : '') +
+        `<a href="https://musescore.com/sheetmusic?text=${q}%20piano" target="_blank" rel="noopener">Scores (MuseScore)</a>`;
+      card.appendChild(links);
       list.appendChild(card);
     }
   }
@@ -1621,7 +1694,7 @@ const Hands = (() => {
     const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(priv.iv) }, key, b64(priv.data));
     const text = await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
     const songs = JSON.parse(text);
-    songs.forEach(s => builtIn.push(s));
+    songs.forEach(s => { s.private = true; builtIn.push(s); });
     $('unlockBtn').classList.add('hidden'); $('unlockBox').classList.add('hidden');
     renderLibrary();
     return songs.length;
@@ -1716,6 +1789,9 @@ const Hands = (() => {
   const held = new Set();
   const voices = new Map(); // sounding notes for keys held down
   let tempoNotes = [], tempoIdx = 0, autoIdx = 0, metroBeat = 0;
+  // practice loop: whole bars a..b (indexes into song.measures), kept per song on this device
+  let loop = null, loopCount = 0;
+  const loopT = () => loop ? { t0: song.measures[loop.a].start, t1: song.measures[loop.b].start + song.measures[loop.b].len } : null;
 
   function saveOpts() { Object.assign(opts, { mode, hands }); store.set('opts', opts); }
 
@@ -1744,8 +1820,10 @@ const Hands = (() => {
     $('player').classList.remove('hidden');
     $('songTitle').textContent = `${song.title} · ${Song.LEVEL_NAMES[song.level] || song.level}`;
     setSeg('modeSeg', 'mode', mode); setSeg('handSeg', 'hands', hands);
+    loop = store.get('loop:' + song.id, null);
+    if (loop && !(loop.a >= 0 && loop.b < song.measures.length && loop.a <= loop.b)) loop = null;
     layoutAll();
-    reset();
+    reset(loop ? loopT().t0 : null);
     keepAwake(true);
     if (!Input.devices().length) showToast('Tap the dot (top right) to connect your piano', 3500);
   }
@@ -1758,12 +1836,13 @@ const Hands = (() => {
     Score.heightFor(song);
     layout = Score.render($('score'), song, h - 4); // fits the score to the available height
     // with note names on, start the music to the right of the name readout so it never hides the clef or key
-    scoreOff = opts.names ? Math.min(140, Math.round(wrap.clientWidth * 0.16)) : 0;
+    scoreOff = 0; // note names are written above the keys now, so the score needs no room for them
     layout.svg.style.marginLeft = scoreOff + 'px';
     $('score').style.width = layout.width + scoreOff + 'px';
     let cur = document.getElementById('cursor');
     if (!cur) { cur = document.createElement('div'); cur.id = 'cursor'; }
     $('score').appendChild(cur);
+    drawLoop();
     setupHands();
     refreshVisuals(true);
     paintScoreStates();
@@ -1853,44 +1932,6 @@ const Hands = (() => {
   }
 
   // ---------------- Hands ----------------
-  function handSvg(side) {
-    // Simple stylised hand, palm down, seen from above. Fingers numbered 1 (thumb) to 5 (little).
-    const L = side === 'L';
-    const fingers = [ // x, top y, height, width  (for right hand, thumb on the left)
-      [10, 46, 26, 11], [24, 14, 44, 11], [38, 8, 50, 11], [52, 14, 44, 11], [65, 26, 32, 10],
-    ];
-    let s = `<svg viewBox="0 0 80 96" class="hsvg">`;
-    s += `<g transform="${L ? 'translate(80,0) scale(-1,1)' : ''}">`;
-    s += `<path d="M20 56 Q18 92 40 92 Q66 92 74 60 L74 56 Z" fill="var(--line)" stroke="var(--muted)" stroke-width="1.2"/>`;
-    fingers.forEach(([x, y, h, w], i) => {
-      const rot = i === 0 ? `rotate(-28 ${x + w / 2} ${y + h})` : '';
-      s += `<g transform="${rot}"><rect class="fg" data-f="${i + 1}" x="${x}" y="${y}" width="${w}" height="${h + 6}" rx="${w / 2}" fill="var(--panel)" stroke="var(--muted)" stroke-width="1.2"/></g>`;
-    });
-    s += `</g>`;
-    fingers.forEach(([x, y, h, w], i) => {
-      let cx = x + w / 2, cy = y + 10;
-      if (i === 0) { // rotate label point with the thumb (-28deg around its base)
-        const ox = x + w / 2, oy = y + h, a = -28 * Math.PI / 180, dx = cx - ox, dy = cy - oy;
-        cx = ox + dx * Math.cos(a) - dy * Math.sin(a); cy = oy + dx * Math.sin(a) + dy * Math.cos(a);
-      }
-      cy += 3;
-      if (L) cx = 80 - cx;
-      s += `<text x="${cx}" y="${cy}" text-anchor="middle" font-size="9" font-weight="700" fill="var(--muted)" class="fn" data-f="${i + 1}">${i + 1}</text>`;
-    });
-    return s + '</svg>';
-  }
-  function drawHands() {
-    $('handL').innerHTML = handSvg('L') + '<div class="lbl">Left</div>';
-    $('handR').innerHTML = handSvg('R') + '<div class="lbl">Right</div>';
-  }
-  function setHandFingers(side, fingers) {
-    const root = $(side === 'L' ? 'handL' : 'handR');
-    const color = side === 'L' ? 'var(--lh)' : 'var(--rh)';
-    root.querySelectorAll('.fg').forEach(r => { const on = fingers.has(+r.dataset.f); r.setAttribute('fill', on ? color : 'var(--panel)'); });
-    root.querySelectorAll('.fn').forEach(t => { const on = fingers.has(+t.dataset.f); t.setAttribute('fill', on ? '#fff' : 'var(--muted)'); });
-    root.style.opacity = (hands === 'B' || hands === side) ? 1 : 0.35;
-  }
-
   // ---------------- Note names ----------------
   const LETTER = { c: 'C', d: 'D', e: 'E', f: 'F', g: 'G', a: 'A', b: 'B' };
   const SOLFEGE = { c: 'Do', d: 'Re', e: 'Mi', f: 'Fa', g: 'Sol', a: 'La', b: 'Si' };
@@ -1916,21 +1957,6 @@ const Hands = (() => {
       if (opts.nameDelay > 0) nameTimer = setTimeout(() => { if (song) drawMarkers(); }, opts.nameDelay + 20);
     }
     return opts.nameDelay <= 0 || performance.now() - nameSince >= opts.nameDelay;
-  }
-  let nameBoxHtml = null;
-  // big readout of the notes to play now, one row per hand, low to high ("C + E")
-  function drawNameBox(cur, show) {
-    let html = '';
-    if (opts.names && cur.length) {
-      for (const h of ['R', 'L']) {
-        const ns = cur.filter(n => n.hand === h).sort((a, b) => a.midi - b.midi);
-        const uniq = ns.filter((n, i) => i === 0 || n.midi !== ns[i - 1].midi);
-        if (!uniq.length) continue;
-        const parts = uniq.map(n => show ? `<span>${nameHtml(noteKeyName(n))}</span>` : '<span class="q">?</span>');
-        html += `<div class="nb ${h}"><span class="h" title="${h === 'R' ? 'Right hand' : 'Left hand'}">${h}</span>${parts.join('<span class="plus">+</span>')}</div>`;
-      }
-    }
-    if (html !== nameBoxHtml) { nameBoxHtml = html; $('nameBox').innerHTML = html; }
   }
   function setNamesBtn() {
     const b = $('namesBtn'); if (!b) return;
@@ -1963,6 +1989,7 @@ const Hands = (() => {
       cx: m => { const mm = Math.max(kbRange[0], Math.min(kbRange[1], m)); const el = keyEls.get(mm); return el ? el._cx * W() / 100 : 0; },
       black: m => Song.isBlack(m),
       whiteWidth: () => W() / whites,
+      keys: () => { const kr = $('keyboard').getBoundingClientRect(), wr = wrap.getBoundingClientRect(); return { top: kr.top - wr.top, bottom: kr.bottom - wr.top, blackBottom: kr.top - wr.top + kr.height * 0.62 }; },
     });
     hands3.resize();
     cancelAnimationFrame(handsRaf);
@@ -1989,23 +2016,24 @@ const Hands = (() => {
   function drawMarkers() {
     paintSounding();
     const kb = $('keyboard');
-    kb.querySelectorAll('.mark,.chordbar,.kname').forEach(m => m.remove());
+    kb.querySelectorAll('.mark,.chordbar').forEach(m => m.remove());
     const anchors = { L: [], R: [] }, soonA = { L: [], R: [] };
     const seen = new Set();
     const up = upcomingNotes();
     const cur = up.filter(u => !u.soon).map(u => u.n);
     const tIdx = mode === 'wait' ? stepIdx : nextStepIndex();
     const show = cur.length > 0 && namesVisible(mode + ':' + hands + ':' + tIdx);
-    drawNameBox(cur, show);
-    if (show) {
+    // names of the notes to play now, written above their keys ("?" first with "Let me name it first")
+    const strip = $('nameStrip'); strip.innerHTML = '';
+    if (opts.names && cur.length) {
       const named = new Set();
       for (const n of cur) {
         const el = keyEls.get(n.midi); if (!el || named.has(n.midi)) continue; named.add(n.midi);
         const t = document.createElement('div');
-        t.className = 'kname' + (Song.isBlack(n.midi) ? ' b' : '');
-        t.textContent = noteKeyName(n).name;
+        t.className = 'kname ' + n.hand + (show ? '' : ' q');
+        t.textContent = show ? noteKeyName(n).name : '?';
         t.style.left = el._cx + '%';
-        kb.appendChild(t);
+        strip.appendChild(t);
       }
     }
     for (const { n, soon } of up) {
@@ -2094,6 +2122,7 @@ const Hands = (() => {
   function start() {
     if (!song) return;
     Synth.ensure();
+    if (loop) { const { t0, t1 } = loopT(); if (pos < t0 - 1e-6 || pos >= t1 - 1e-6) reset(t0); loopCount = 0; }
     if (mode !== 'wait') {
       if (pos >= song.total - 1e-6) reset();
       // count-in of one bar, then run
@@ -2181,6 +2210,11 @@ const Hands = (() => {
         autoKey(n.midi, Math.max(120, durS * 1000)); // every note lights its key for as long as it lasts
         if (!mine) { markEvent(n.ev, 'hit'); pulseFinger(n); }
         else if (opts.guide) pulseFinger(n);
+      }
+      if (loop && pos >= loopT().t1 && pos >= countInUntil) {
+        for (; stepIdx < stepsArr.length && stepsArr[stepIdx].time < loopT().t1 - 1e-6; stepIdx++)
+          for (const n of stepsArr[stepIdx].notes) if (!n._hit) { stats.missed++; markEvent(n.ev, 'miss'); }
+        loopBack();
       }
       // missed notes: steps whose window passed
       const win = Math.max(0.35, 0.3 / secPerQ()); // quarters
@@ -2296,6 +2330,7 @@ const Hands = (() => {
     stepIdx++; satisfied = new Set();
     clearTimeout(chordTimer); chordT.clear(); chordFailed = false;
     const t1 = stepsArr[stepIdx] ? stepsArr[stepIdx].time : song.total;
+    if (loop && t1 >= loopT().t1 - 1e-6) { autoBetween(t0, loopT().t1); loopBack(); return; }
     autoBetween(t0, t1);
     if (stepIdx >= stepsArr.length) { pos = song.total; setTimeout(finish, 300); return; }
     playAutoAtStep();
@@ -2343,16 +2378,126 @@ const Hands = (() => {
       showToast('Wait mode waits for you to play the lit keys. To hear the song play, pick 100% or 50%', 3500);
     }
   };
-  $('restartBtn').onclick = () => { song.notes.forEach(n => delete n._hit); reset(); };
+  $('restartBtn').onclick = () => { song.notes.forEach(n => delete n._hit); reset(loop ? loopT().t0 : null); };
   $('backBtn').onclick = () => { stop(); keepAwake(bleKeepAwake); $('player').classList.add('hidden'); $('library').classList.remove('hidden'); song = null; };
-  $('scoreWrap').addEventListener('click', e => {
-    if (!layout || playing) return;
+  // ---------------- Scrubbing: drag the score left / right to move through the song ----------------
+  // The cursor stays put and the music slides under it; the keys, names and hands follow as you drag.
+  // A tap (no drag) jumps to the start of the tapped bar. Mouse wheel / trackpad scrolls the same way.
+  function seek(t, settle) {
+    if (!song) return;
+    t = Math.max(Math.min(0, stepsArr.length ? stepsArr[0].time : 0), Math.min(song.total, t));
+    if (settle) { song.notes.forEach(n => delete n._hit); reset(t); return; }
+    pos = t;
+    stepIdx = stepsArr.findIndex(s => s.time >= pos - 1e-6); if (stepIdx < 0) stepIdx = stepsArr.length;
+    satisfied = new Set();
+    refreshVisuals(true);
+  }
+  let drag = null;
+  const sw = $('scoreWrap');
+  sw.addEventListener('pointerdown', e => {
+    if (!layout || e.button > 0 || e.target.closest('.loop-h')) return;
+    drag = { id: e.pointerId, x0: e.clientX, cx0: layout.xAt(pos), moved: false, wasPlaying: playing };
+  });
+  sw.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x0;
+    if (!drag.moved && Math.abs(dx) < 8) return;
+    if (!drag.moved) { drag.moved = true; if (playing) stop(); try { sw.setPointerCapture(e.pointerId); } catch (err) { /* ok */ } }
+    seek(layout.timeAt(drag.cx0 - dx), false);
+  });
+  const endDrag = e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag; drag = null;
+    if (d.moved) { seek(pos, true); return; }
+    if (playing || e.type === 'pointercancel') return;
+    // tap: start of the tapped bar
     const r = $('score').getBoundingClientRect();
     const t = layout.timeAtX(e.clientX - r.left - scoreOff);
     const ms = song.measures.find(m => t >= m.start - 1e-6 && t < m.start + m.len);
-    song.notes.forEach(n => delete n._hit);
-    reset(ms ? ms.start : t);
-  });
+    seek(ms ? ms.start : t, true);
+  };
+  sw.addEventListener('pointerup', endDrag); sw.addEventListener('pointercancel', endDrag);
+  let wheelT = 0;
+  sw.addEventListener('wheel', e => {
+    if (!layout) return;
+    e.preventDefault();
+    if (playing) stop();
+    const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    seek(layout.timeAt(layout.xAt(pos) + d), false);
+    clearTimeout(wheelT); wheelT = setTimeout(() => seek(pos, true), 250);
+  }, { passive: false });
+
+  // ---------------- Loop a section ----------------
+  // Loop button: loops the bar you are in plus the next one; drag the two big handles to change it
+  // (they snap to bar lines). Wait mode and 100% / 50% both go back to the loop start at its end.
+  function barAt(t) { const i = song.measures.findIndex(m => t >= m.start - 1e-6 && t < m.start + m.len - 1e-6); return i < 0 ? song.measures.length - 1 : i; }
+  function setLoop(l) {
+    loop = l; loopCount = 0;
+    store.set('loop:' + song.id, loop);
+    drawLoop();
+  }
+  function drawLoop() {
+    const btn = $('loopBtn');
+    btn.classList.toggle('on', !!loop); btn.setAttribute('aria-pressed', String(!!loop));
+    let box = $('loopBox');
+    if (!loop || !layout) { if (box) box.remove(); return; }
+    if (!box) {
+      box = document.createElement('div'); box.id = 'loopBox';
+      box.innerHTML = '<div class="loop-h a" data-end="a" title="Drag to move the loop start"><span>⟨</span></div><div class="loop-h b" data-end="b" title="Drag to move the loop end"><span>⟩</span></div><div class="loop-lbl"></div>';
+      for (const h of box.querySelectorAll('.loop-h')) h.addEventListener('pointerdown', loopHandleDown);
+    }
+    if (box.parentNode !== $('score')) $('score').appendChild(box); // moving it would drop a handle's pointer capture
+    const { t0, t1 } = loopT();
+    const x0 = layout.xAt(t0) + scoreOff, x1 = layout.xAt(t1) + scoreOff;
+    box.style.left = x0 + 'px'; box.style.width = Math.max(10, x1 - x0) + 'px';
+    const na = song.measures[loop.a].num, nb = song.measures[loop.b].num;
+    box.querySelector('.loop-lbl').textContent = na === nb ? `Loop · bar ${na}` : `Loop · bars ${na}–${nb}`;
+  }
+  function loopHandleDown(e) {
+    e.preventDefault(); e.stopPropagation();
+    if (playing) stop();
+    const h = e.currentTarget, end = h.dataset.end;
+    h.setPointerCapture(e.pointerId);
+    const move = ev => {
+      const r = $('score').getBoundingClientRect();
+      const t = layout.timeAt(ev.clientX - r.left - scoreOff);
+      const bar = barAt(end === 'a' ? t + 0.01 : t - 0.01);
+      // the start handle snaps to the nearest bar line at or before the finger, the end handle to the one after
+      let { a, b } = loop;
+      if (end === 'a') { const m = song.measures[bar]; a = Math.min(b, (t - m.start) > m.len / 2 ? Math.min(bar + 1, b) : bar); }
+      else { const m = song.measures[bar]; b = Math.max(a, (t - m.start) < m.len / 2 && bar > a ? bar - 1 : bar); }
+      if (a !== loop.a || b !== loop.b) { loop = { a, b }; drawLoop(); }
+    };
+    const up = () => { h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up); setLoop(loop); seek(loopT().t0, true); };
+    h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+  }
+  $('loopBtn').onclick = () => {
+    if (!song) return;
+    if (loop) { setLoop(null); showToast('Loop off', 1200); return; }
+    const a = barAt(pos), b = Math.min(song.measures.length - 1, a + 1);
+    setLoop({ a, b });
+    seek(loopT().t0, true);
+    showToast('Looping these bars. Drag the handles to change them', 2600);
+  };
+  // jump back to the loop start without stopping (wait and tempo modes)
+  function loopBack() {
+    const { t0, t1 } = loopT();
+    loopCount++;
+    for (const n of song.notes) if (n.time >= t0 - 1e-6 && n.time < t1 - 1e-6) { delete n._hit; delete n.ev._state; }
+    pos = t0;
+    stepIdx = stepsArr.findIndex(s => s.time >= pos - 1e-6); if (stepIdx < 0) stepIdx = stepsArr.length;
+    if (mode === 'wait' && stepsArr[stepIdx]) pos = stepsArr[stepIdx].time;
+    satisfied = new Set(); clearTimeout(chordTimer); chordT.clear(); chordFailed = false;
+    if (mode !== 'wait') {
+      tempoIdx = tempoNotes.findIndex(n => n.time >= pos - 1e-6); if (tempoIdx < 0) tempoIdx = tempoNotes.length;
+      autoIdx = tempoIdx;
+      metroBeat = Math.floor(pos / (4 / song.time[1]) - 1e-6);
+    }
+    paintScoreStates();
+    refreshVisuals(true);
+    showToast(`Again · ${loopCount + 1}`, 900);
+    if (mode === 'wait') playAutoAtStep();
+  }
   window.addEventListener('keydown', e => { if (e.code === 'KeyN' && !e.repeat && !e.ctrlKey && !e.metaKey && song && !$('player').classList.contains('hidden')) toggleNames(); });
   window.addEventListener('keydown', e => { if (e.code === 'Space' && song && !$('player').classList.contains('hidden')) { e.preventDefault(); $('playBtn').click(); } });
 
